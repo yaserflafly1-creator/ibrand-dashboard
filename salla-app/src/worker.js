@@ -75,12 +75,12 @@ async function merchantFromEmbeddedToken(req, env) {
     headers: { 'content-type': 'application/json', 's-source': String(env.SALLA_APP_ID) },
     body: JSON.stringify({ token })
   });
-  if (!r.ok) return null;
+  if (!r.ok) { memoStore.set('tok:' + token, { v: null, exp: Date.now() + 15e3 }); return null; }   // ذاكرة سلبية قصيرة: لا نضاعف نداءات التحقق عند تكرار توكن خاطئ
   const j = await r.json().catch(() => null);
   const d = j?.data;
   // الاستجابة: { merchant_id, user_id, exp } (وصفحة Endpoint تذكر store_id/app_id لنسخة Report Builder فنقبل الاسمين)
   const id = d?.merchant_id ?? d?.store_id;
-  if (!j?.success || !id) return null;
+  if (!j?.success || !id) { memoStore.set('tok:' + token, { v: null, exp: Date.now() + 15e3 }); return null; }
   if (d.app_id !== undefined && String(d.app_id) !== String(env.SALLA_APP_ID)) return null; // توكن تطبيق آخر
   const expMs = d.exp ? Date.parse(d.exp) : Infinity;
   if (expMs < Date.now()) return null;                                                      // منتهي
@@ -128,6 +128,8 @@ function makeClient(env, merchant, tokens) {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// تقارير خدمة البحث والمساعد (REPORT_KEY) تخص متجراً واحداً: إن حُدِّد REPORT_MERCHANT فلا يراها غيره حتى لو ثبّت تاجر آخر التطبيق
+const notReportOwner = (env, ctx) => !!env.REPORT_MERCHANT && ctx.merchant !== String(env.REPORT_MERCHANT);
 const validRange = (q) => DATE_RE.test(q.get('from') || '') && DATE_RE.test(q.get('to') || '');
 
 // تحقق الهوية + تجهيز عميل سلة؛ يرجع { res } عند الفشل أو { merchant, get } عند النجاح
@@ -395,6 +397,7 @@ const approxRows = (a) => (Array.isArray(a) ? a : []).slice(0, 500).map((x) => (
 async function handleSearchGaps(req, env) {
   const ctx = await dataContext(req, env);
   if (ctx.res) return ctx.res;
+  if (notReportOwner(env, ctx)) return json({ error: 'forbidden' }, 403);
   if (!env.REPORT_KEY) return json({ error: 'not_configured' });
   try {
     const cut = (text) => { if (!ctx.shared) return text; const d = JSON.parse(text); for (const k of ['missing', 'codes', 'recovered', 'top', 'approximate']) if (Array.isArray(d[k])) d[k] = d[k].slice(0, SHARE_GAP_ROWS); return JSON.stringify(d); };
@@ -518,6 +521,7 @@ const flatNums = (o, pre = '', depth = 0, out = {}) => {
 async function handleChatStats(req, env) {
   const ctx = await dataContext(req, env);
   if (ctx.res) return ctx.res;
+  if (notReportOwner(env, ctx)) return json({ error: 'forbidden' }, 403);
   if (!env.REPORT_KEY) return json({ error: 'not_configured' });
   try {
     const hit = memoStore.get('chatstats');
@@ -566,6 +570,7 @@ function shapeManagement(d) {
 async function handleChatManagement(req, env) {
   const ctx = await dataContext(req, env);
   if (ctx.res) return ctx.res;
+  if (notReportOwner(env, ctx)) return json({ error: 'forbidden' }, 403);
   if (!env.REPORT_KEY) return json({ error: 'not_configured' });
   const days = Math.min(90, Math.max(1, Math.floor(Number(new URL(req.url).searchParams.get('days'))) || 30));
   try {
@@ -886,7 +891,7 @@ export default {
       const msg = String(e.message || e);
       // صلاحية ناقصة في التطبيق: رد واضح بدل 502 (الواجهة تعرض «فعّل الصلاحية»)
       if (/^salla (401|403)\b/.test(msg)) return json({ error: 'forbidden', message: msg }, 403);
-      return json({ error: 'server_error', message: msg }, 502);
+      return json({ error: 'server_error', message: /^salla \d{3}\b/.test(msg) ? msg : 'internal error' }, 502);   // لا نكشف تفاصيل داخلية (مسارات/أخطاء تحليل) للمتصفح
     }
     return env.ASSETS.fetch(req);
   },

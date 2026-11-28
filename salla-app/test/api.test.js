@@ -491,3 +491,47 @@ test('yoy: each month vs the same month a year earlier; future months null; comp
   const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
   assert.equal((await worker.fetch(new Request('https://x.test/api/yoy', { headers: { authorization: 'Share ' + c.id } }), env)).status, 200);
 });
+
+test('SECURITY: share links are strictly read-only; token-only endpoints refuse them; expired/forged ids refused; no 2xx on any write', async () => {
+  const env = { ...mkEnv(), ASSETS: { fetch: async () => new Response('asset', { status: 404 }) }, REPORT_KEY: 'k', SEARCH: { fetch: async () => new Response('{}', { status: 404 }) } };
+  mockFetch(good);
+  const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
+  const sh = { authorization: 'Share ' + c.id };
+  const call = (method, path, headers = sh, body) => worker.fetch(new Request('https://x.test' + path, { method, headers, body }), env);
+  // 1) أي كتابة بأي طريقة وأي مسار برابط المشاركة: لا 2xx أبداً
+  const paths = ['/api/summary', '/api/share', '/api/share?id=' + c.id, '/api/inventory', '/api/months', '/api/yoy', '/api/basket', '/api/care-orders', '/api/coupons', '/api/shipments', '/api/customers', '/api/recent', '/api/search-gaps', '/api/chat-stats', '/api/chat-management', '/api/export.csv?share=' + c.id,
+    '/api/competitors', '/api/competitors/job', '/api/competitors/job/step', '/api/competitors/clean', '/api/competitors/verify', '/api/competitors/ignore', '/api/competitors/check', '/api/competitors/suggest', '/api/competitors/add-one', '/api/competitors/from-url', '/api/competitors?id=1', '/webhook'];
+  for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) for (const p of paths) {
+    const r = await call(m, p, sh, m === 'DELETE' ? undefined : '{}');
+    assert.ok(r.status >= 400, `${m} ${p} with a share link returned ${r.status}`);
+  }
+  // الرابط نفسه ما زال حياً بعد محاولات الحذف
+  assert.ok(env.TOKENS.m.has('share:' + c.id));
+  // 2) نقاط لتوكن سلة فقط (أسماء عملاء/كوبونات/طلبات/وظائف): ترفض رابط المشاركة
+  for (const p of ['/api/recent', '/api/coupons', '/api/shipments', '/api/competitors/job']) assert.equal((await call('GET', p)).status, 401, p);
+  // 3) قائمة طلبات خدمة العملاء (بأرقام الطلبات) لا تُعاد للمشاركة حتى مع list=1
+  const care = await (await call('GET', '/api/care-orders?from=2026-11-01&to=2026-11-02&list=1')).text();
+  assert.ok(!/"orders"\s*:\s*\[/.test(care) || !care.includes('"list"'));
+  // 4) رابط منتهٍ أو مزوَّر أو بصيغة خاطئة أو عبر الاستعلام في غير التصدير: مرفوض
+  env.TOKENS.m.set('share:' + 'a'.repeat(32), JSON.stringify({ merchant: '346539387', label: '', exp: Date.now() - 1000 }));
+  assert.equal((await call('GET', '/api/summary?from=2026-11-01&to=2026-11-02', { authorization: 'Share ' + 'a'.repeat(32) })).status, 401);
+  assert.equal((await call('GET', '/api/summary?from=2026-11-01&to=2026-11-02', { authorization: 'Share ' + 'b'.repeat(32) })).status, 401);
+  assert.equal((await call('GET', '/api/summary?from=2026-11-01&to=2026-11-02', { authorization: 'Share ../../merchant:346539387' })).status, 401);
+  assert.equal((await call('GET', `/api/summary?from=2026-11-01&to=2026-11-02&share=${c.id}`, {})).status, 401);
+  assert.equal((await call('GET', `/api/export.csv?share=${'a'.repeat(32)}&report=daily`, {})).status, 401);
+  // 5) بدون هوية: كل نقطة /api ترفض (ما عدا التصدير الذي له قواعده)
+  for (const p of ['/api/summary?from=2026-11-01&to=2026-11-02', '/api/months', '/api/yoy', '/api/inventory', '/api/competitors', '/api/share', '/api/chat-management', '/api/recent']) assert.equal((await call('GET', p, {})).status, 401, p);
+});
+
+test('SECURITY: report endpoints can be pinned to the owning merchant (REPORT_MERCHANT); internal error text is not leaked', async () => {
+  const sample = { generated_at: 1, headline: [], outcomes: {}, daily: [] };
+  const env = { ...mkEnv(), REPORT_KEY: 'k', REPORT_MERCHANT: '111', SEARCH: { fetch: async () => new Response(JSON.stringify(sample)) } };
+  mockFetch(good);
+  for (const p of ['/api/chat-management', '/api/chat-stats', '/api/search-gaps']) assert.equal((await get(env, p)).status, 403, p);   // التاجر 346539387 ليس المالك
+  const ok2 = { ...env, REPORT_MERCHANT: '346539387' };
+  assert.equal((await get(ok2, '/api/chat-management')).status, 200);
+  // خطأ داخلي غير متوقع: رسالة عامة
+  const bad = { ...mkEnv(), DB: { prepare: () => { throw new Error('SQLITE internal /secret/path detail'); }, batch: async () => { throw new Error('x'); } } };
+  const r = await get(bad, '/api/months'); const j = await r.json();
+  assert.ok(r.status >= 500); assert.ok(!JSON.stringify(j).includes('secret/path'));
+});

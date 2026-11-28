@@ -5,7 +5,7 @@ import { sumDays, categoryStats } from './agg.js';
 // أول خلية تبدأ بـ = + - @ تُعامل صيغة في الشيت: نسبقها بفاصلة علوية
 const cell = (v) => {
   let s = v == null ? '' : String(v);
-  if (/^[=+@]/.test(s) || /^-(?![\d.]+$)/.test(s)) s = "'" + s;
+  if (/^[=+@\t\r]/.test(s) || /^-(?![\d.]+$)/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 export const toCsv = (rows) => rows.map((r) => r.map(cell).join(',')).join('\n') + '\n';

@@ -1113,7 +1113,7 @@ document.addEventListener('click', async e => {
     const d = LIVE ? await api(`/api/care-orders?from=${ymd(from)}&to=${ymd(to)}&list=1`) : null;
     const rows = d && d.rows ? d.rows : [];
     if(!rows.length){ toast(LIVE ? 'لا توجد طلبات في هذه الفترة' : 'القائمة متاحة داخل سلة فقط'); return; }
-    const cell = v => { let t = String(v ?? ''); if(/^[=+@-]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
+    const cell = v => { let t = String(v ?? ''); if(/^[=+@\t\r]/.test(t) || /^-(?![\d.]+$)/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
     const csv = '\uFEFF' + [['التاريخ','رقم الطلب','الحالة','قيمة الطلب','طريقة الدفع','عليه الوسم؟'], ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'})); a.download = `care-orders-${ymd(from)}_${ymd(to)}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
@@ -1244,7 +1244,7 @@ document.addEventListener('click', async e => {
 $('#compRefresh').addEventListener('click', () => loadComp(true));
 $('#compXls').addEventListener('click', () => {
   if(!compShown.length){ toast('لا توجد صفوف لتنزيلها'); return; }
-  const cell = v => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const cell = v => { let t = String(v ?? ''); if(/^[=+@\t\r]/.test(t) || /^-(?![\d.]+$)/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };   // لا تُنفَّذ صيغ في إكسل/شيت من عناوين المنافسين
   const head = ['المنتج','المنافس','سعرنا (شامل الضريبة)','سعرهم','الفرق %','الحالة','نوع المطابقة','نسبة التطابق %','تم التحقق','مستبعد','الرابط','آخر فحص'];
   const body = compShown.map(x => [x.product, x.competitor, x.ourPrice ?? '', x.price ?? '', x.diffPct==null ? '' : Math.round(x.diffPct*10)/10, x.err ? x.err : x.avail===0 ? 'غير متوفر عندهم' : x.avail===1 ? 'متوفر' : '', x.matchby==='barcode' ? 'باركود' : x.matchby==='name' ? 'اسم' : 'يدوي', x.matchby==='barcode' ? 100 : Math.round((x.score||0)*100), x.verified ? 'نعم' : 'لا', x.ignored ? 'نعم' : 'لا', x.url, x.checked ? new Date(x.checked).toLocaleString('en-GB') : '']);
   const blob = new Blob(['\uFEFF' + [head, ...body].map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
@@ -1376,7 +1376,7 @@ document.querySelectorAll('#buyMode button').forEach(b => b.addEventListener('cl
 $('#buyFilter').addEventListener('input', () => { if(buyData) renderBuy(); });
 $('#buyExport').addEventListener('click', () => {
   if(!buyData) return;
-  const cell = v => { let t = String(v ?? ''); if(/^[=+@-]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
+  const cell = v => { let t = String(v ?? ''); if(/^[=+@\t\r]/.test(t) || /^-(?![\d.]+$)/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"'+t.replace(/"/g,'""')+'"' : t; };
   const head = ['العبارة','مرات البحث','بلا نتيجة','عدد النتائج الآن','الحالة الآن','آخر مرة'];
   const body = buyList().map(x => [x.q, x.total, x.zero, x.results, x.results>0 ? 'متوفر' : 'غير موجود', x.last ? new Date(x.last).toISOString().slice(0,10) : '']);
   const csv = '\uFEFF' + [head, ...body].map(r => r.map(cell).join(',')).join('\n') + '\n';

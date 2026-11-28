@@ -55,7 +55,7 @@ function parseCsv(t) {
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows;
 }
-const csvCell = (v) => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+const csvCell = (v) => { let t = String(v ?? ''); if (/^[=+@\t\r]/.test(t) || /^-(?![\d.]+$)/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
 
 // جزء واحد؛ إن رفضه الخادم لكثرة الطلبات نقسمه نصفين (حتى يوم واحد)
 async function chunk(from, to) {
