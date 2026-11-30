@@ -500,7 +500,7 @@ test('SECURITY: share links are strictly read-only; token-only endpoints refuse 
   const call = (method, path, headers = sh, body) => worker.fetch(new Request('https://x.test' + path, { method, headers, body }), env);
   // 1) أي كتابة بأي طريقة وأي مسار برابط المشاركة: لا 2xx أبداً
   const paths = ['/api/summary', '/api/share', '/api/share?id=' + c.id, '/api/inventory', '/api/months', '/api/yoy', '/api/basket', '/api/care-orders', '/api/coupons', '/api/shipments', '/api/customers', '/api/recent', '/api/search-gaps', '/api/chat-stats', '/api/chat-management', '/api/export.csv?share=' + c.id,
-    '/api/competitors', '/api/competitors/job', '/api/competitors/job/step', '/api/competitors/clean', '/api/competitors/verify', '/api/competitors/ignore', '/api/competitors/check', '/api/competitors/suggest', '/api/competitors/add-one', '/api/competitors/from-url', '/api/competitors?id=1', '/webhook'];
+    '/api/competitors', '/api/competitors/job', '/api/competitors/job/step', '/api/competitors/clean', '/api/competitors/recheck', '/api/competitors/verify', '/api/competitors/ignore', '/api/competitors/check', '/api/competitors/suggest', '/api/competitors/add-one', '/api/competitors/from-url', '/api/competitors?id=1', '/webhook'];
   for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) for (const p of paths) {
     const r = await call(m, p, sh, m === 'DELETE' ? undefined : '{}');
     assert.ok(r.status >= 400, `${m} ${p} with a share link returned ${r.status}`);
@@ -534,4 +534,15 @@ test('SECURITY: report endpoints can be pinned to the owning merchant (REPORT_ME
   const bad = { ...mkEnv(), DB: { prepare: () => { throw new Error('SQLITE internal /secret/path detail'); }, batch: async () => { throw new Error('x'); } } };
   const r = await get(bad, '/api/months'); const j = await r.json();
   assert.ok(r.status >= 500); assert.ok(!JSON.stringify(j).includes('secret/path'));
+});
+
+test('competitors /recheck: every non-ignored link becomes due again and our catalog prices are re-fetched next sync', async () => {
+  const env = mkEnv(); mockFetch(good); await ensureSchema(env.DB);
+  const ins = (p, ign) => env.DB.prepare("INSERT INTO comp_item (merchant, product, competitor, url, price, checked, ignored) VALUES ('346539387', ?, 'N', 'https://n/' || ?, 10, ?, ?)").bind(p, p, Date.now(), ign).run();
+  await ins('a', 0); await ins('b', 0); await ins('c', 1);
+  const r = await (await worker.fetch(new Request('https://x.test/api/competitors/recheck', { method: 'POST', body: '{}', ...auth }), env)).json();
+  assert.equal(r.queued, 2); assert.ok(r.minutes >= 5);
+  const rows = (await env.DB.prepare("SELECT product, checked FROM comp_item ORDER BY product").all()).results;
+  assert.deepEqual(rows.map((x) => [x.product, x.checked === 0]), [['a', true], ['b', true], ['c', false]]);
+  assert.equal((await env.DB.prepare("SELECT v FROM meta WHERE merchant = '346539387' AND k = 'cat_force'").first())?.v ?? null, '1');
 });

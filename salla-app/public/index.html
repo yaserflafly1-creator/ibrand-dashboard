@@ -426,7 +426,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
 
 
   <section data-tab="comp" class="card panel sec" id="compPanel">
-    <div class="panel-h"><div><h2>تحليل المنافسين</h2><p id="compSub">أسعارنا (شاملة الضريبة) مقابل أسعار المنافسين · يُفحص كل رابط مرة يومياً · بيانات سرية: داخل سلة فقط</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="compClean" type="button" title="يستبعد المطابقات غير المتحقق منها التي تخص منتجاً آخر عندنا (مثل نان ≠ نان ديو)">فحص التعارضات</button><button class="btn" id="compXls" type="button" title="يُنزّل الصفوف المعروضة حالياً (بحسب الفلاتر) كملف يفتح في إكسل">تنزيل Excel</button><button class="btn" id="compRefresh" type="button">تحديث</button></div></div>
+    <div class="panel-h"><div><h2>تحليل المنافسين</h2><p id="compSub">أسعارنا (شاملة الضريبة) مقابل أسعار المنافسين · يُفحص كل رابط مرة يومياً · بيانات سرية: داخل سلة فقط</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="compRecheck" type="button" title="يعيد فحص أسعار كل المنافسين الآن، ويجلب أسعارنا الجديدة من سلة">تحديث الأسعار الآن</button><button class="btn" id="compClean" type="button" title="يستبعد المطابقات غير المتحقق منها التي تخص منتجاً آخر عندنا (مثل نان ≠ نان ديو)">فحص التعارضات</button><button class="btn" id="compXls" type="button" title="يُنزّل الصفوف المعروضة حالياً (بحسب الفلاتر) كملف يفتح في إكسل">تنزيل Excel</button><button class="btn" id="compRefresh" type="button">تحديث</button></div></div>
     <div class="mini-kpis" id="compKpis" style="grid-template-columns:repeat(4,1fr)"></div>
     <div id="compByComp" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"></div>
     <div class="buy-tools">
@@ -1209,7 +1209,7 @@ const colOk = x => {
 const matchOk = x => { const m = $('#compMatch').value; if(!m) return true; const v = x.matchby==='barcode' || x.verified ? 1 : (x.score||0); return m==='hi' ? v>=0.8 : m==='mid' ? v>=0.5 && v<0.8 : v<0.5; };
 function renderComp(){
   if(!$('#compPanel') || !compData) return;
-  if(SHARE){ const add = $('#compAdd'); if(add) add.hidden = true; const cl = $('#compClean'); if(cl) cl.hidden = true; const ig = document.querySelector('#compMode [data-m="ign"]'); if(ig) ig.hidden = true; }   // الإدارة (رابط المشاركة): قراءة فقط
+  if(SHARE){ const add = $('#compAdd'); if(add) add.hidden = true; const cl = $('#compClean'); if(cl) cl.hidden = true; const rc = $('#compRecheck'); if(rc) rc.hidden = true; const ig = document.querySelector('#compMode [data-m="ign"]'); if(ig) ig.hidden = true; }   // الإدارة (رابط المشاركة): قراءة فقط
   const all = compData.items, live = all.filter(x => !x.ignored);
   const sel = $('#compFilter'), cur = sel.value, names = [...new Set(all.map(x => x.competitor))];
   sel.innerHTML = '<option value="">كل المنافسين</option>' + names.map(n => `<option${n===cur?' selected':''}>${esc(n)}</option>`).join('');
@@ -1251,6 +1251,7 @@ $('#compXls').addEventListener('click', () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `competitors-${new Date().toISOString().slice(0,10)}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
+$('#compRecheck').addEventListener('click', async () => { if(!LIVE){ toast('متاح داخل سلة فقط'); return; } try{ const r = await api('/api/competitors/recheck', {method:'POST', headers:{'content-type':'application/json'}, body:'{}'}); toast(`بدأ تحديث ${fmt(r.queued)} سعراً · يكتمل خلال نحو ${fmt(r.minutes)} دقيقة، وأسعارنا تتحدث خلال دقائق`); }catch(err){ toast('تعذّر بدء التحديث'); } });
 $('#compClean').addEventListener('click', async () => { if(!LIVE){ toast('متاح داخل سلة فقط'); return; } try{ const r = await api('/api/competitors/clean', {method:'POST', headers:{'content-type':'application/json'}, body:'{}'}); toast(r.ignored ? `استُبعدت ${r.ignored} مطابقة تخص منتجاً آخر عندنا` : 'لا توجد مطابقات متعارضة'); }catch(err){ toast('تعذّر الفحص'); } loadComp(true); });
 $('#compFilter').addEventListener('change', renderComp); $('#compMatch').addEventListener('change', renderComp); ['#compAvail','#compDiff'].forEach(i => $(i).addEventListener('change', renderComp)); ['#compPmin','#compPmax'].forEach(i => $(i).addEventListener('input', renderComp)); $('#compSort').addEventListener('change', renderComp);
 $('#compByComp').addEventListener('click', e => { const b = e.target.closest('[data-cc]'); if(!b) return; $('#compFilter').value = $('#compFilter').value===b.dataset.cc ? '' : b.dataset.cc; renderComp(); });

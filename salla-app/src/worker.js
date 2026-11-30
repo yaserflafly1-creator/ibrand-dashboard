@@ -670,7 +670,7 @@ async function handleCustomers(req, env) {
 }
 
 /* ---------- /api/competitors: مراقبة أسعار المنافسين (القراءة لتوكن سلة أو رابط المشاركة؛ التعديل لتوكن سلة فقط) ---------- */
-const COMP_PER_RUN = 15, COMP_CRON = '*/5 * * * *';
+const COMP_PER_RUN = 40, COMP_CRON = '*/5 * * * *';
 const ourPriceMap = (env, merchant) => memo(`ourprice:${merchant}`, 600e3, async () => {
   const rows = await catalogBlob(env.TOKENS, env.DB, merchant), vat = 1 + (Number(env.VAT_RATE) || 15) / 100;   // سعر المنافس يشمل الضريبة؛ فنقارن بسعرنا شاملاً الضريبة للمنتجات الخاضعة لها
   return new Map(rows.map((r) => [String(r.name).trim().toLowerCase(), r.taxable !== 0 ? Math.round(r.price * vat * 100) / 100 : r.price]));
@@ -771,6 +771,12 @@ async function handleCompetitors(req, env) {
   if (req.method === 'DELETE' && !sub) { await compDelete(env.DB, merchant, Number(u.searchParams.get('id')) || 0); return json({ ok: true }); }
   if (req.method !== 'POST') return json({ error: 'not found' }, 404);
   const b = await req.json().catch(() => ({}));
+  if (sub === '/recheck') {   // «تحديث الأسعار الآن»: كل الروابط تُفحص من جديد (40 كل 5 دقائق) + كتالوجنا (أسعارنا) يُعاد جلبه في دورة المزامنة التالية
+    const r = await env.DB.prepare('UPDATE comp_item SET checked = 0 WHERE merchant = ? AND ignored = 0').bind(merchant).run();
+    await setMeta(env.DB, merchant, 'cat_force', 1);
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM comp_item WHERE merchant = ? AND ignored = 0').bind(merchant).first())?.n || 0;
+    return json({ ok: true, queued: n, minutes: Math.ceil(n / (Number(env.COMP_PER_RUN) || COMP_PER_RUN)) * 5 });
+  }
   if (sub === '/clean') {   // تفحص المطابقات الاسمية غير المتحقق منها: ما تبيّن أنه يطابق منتجاً آخر عندنا أفضل، أو هبطت درجته تحت 35% بالقواعد الحالية (مثل نان ديو ≠ نان)، يُستبعد
     const rv = await ownRivals(env, merchant); let n = 0;
     for (const r of await compList(env.DB, merchant)) if (!r.ignored && !r.verified && r.matchby !== 'barcode' && r.title && (rivalOf(r.product, r.title, rv) || matchScore(r.product, r.title) < 0.35)) { await compIgnore(env.DB, merchant, r.id, true); n++; }
@@ -845,7 +851,7 @@ export async function compCron(env, now = Date.now()) {
     const merchant = k.name.slice('merchant:'.length);
     await ensureSchema(env.DB);
     const due = await compDue(env.DB, merchant, startOfRiyadhDay(now), Number(env.COMP_PER_RUN) || COMP_PER_RUN);   // ما لم يُفحص اليوم بعد
-    await pool(due, 5, (d) => checkComp(env, merchant, d.id, now));
+    await pool(due, 8, (d) => checkComp(env, merchant, d.id, now));
     n += due.length;
     try { await compWeekly(env, merchant, now); } catch (e) { /* لا نُفشل فحص الأسعار */ }
   }

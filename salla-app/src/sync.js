@@ -164,7 +164,7 @@ async function catalogChunk(ctx, state, now, maxCalls = Infinity) {
     for (const v of map.values()) if (v.cat) state.catSeen = (state.catSeen || 0) + 1;
     await upsertCatalog(ctx.db, ctx.merchant, map);
     if (page >= (j.pagination?.totalPages ?? 1)) {
-      state.catPage = 1; state.catDoneOnce = true; state.catFull = state.catVer || 1; state.catNextAt = now + 12 * 3600e3;
+      state.catPage = 1; state.catDoneOnce = true; state.catFull = state.catVer || 1; state.catNextAt = now + 2 * 3600e3;   // أسعارنا تتحدث كل ساعتين (فريق التسعير يعدّل الأسعار)
       if (!state.catSeen && state.catFmt !== 'full') { state.catFmt = 'full'; state.catNextAt = 0; state.catFull = 0; }   // لم يصل أي تصنيف بالصيغة المختصرة: نجرّب الكاملة فوراً
       state.catSeen = 0;
       clearPriceCache(); await catalogBlob(ctx.kv, ctx.db, ctx.merchant, true); ctx.prices = await priceMap(ctx.db, ctx.merchant, ctx.kv);
@@ -241,6 +241,7 @@ export async function syncMerchant(env, merchant, ctxBase, now = Date.now()) {
     if (invOn && !state.invDoneOnce && invDue) await invOk(Math.floor(ctx.budget / 2));
     // بعد ١٥ محاولة متعثرة نكمل الطلبات دون أسعار المنتجات بدل أن تتوقف اللوحة
     if (state.catVer !== 2) { state.catVer = 2; state.catNextAt = 0; state.catPage = 1; }   // 2: الكتالوج يحمل التصنيف => تحديث واحد فوري دون إيقاف الطلبات
+    if (await getMeta(db, merchant, 'cat_force', 0)) { await setMeta(db, merchant, 'cat_force', 0); state.catNextAt = 0; }   // «تحديث الأسعار الآن» من تبويب المنافسين
     const catDue = catOn && (!state.catDoneOnce || (state.catNextAt || 0) <= now || (state.catPage || 1) > 1);
     const catRun = async (cap) => {
       try { await catalogChunk(ctx, state, now, cap); state.catError = ''; }
