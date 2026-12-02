@@ -637,8 +637,9 @@ async function handleShipments(req, env) {
 
 /* ---------- /api/coupons ---------- */
 async function handleCoupons(req, env) {
-  const ctx = await authContext(req, env);
+  const ctx = await dataContext(req, env);   // الإدارة (رابط المشاركة) ترى الكوبونات ومبيعاتها للقراءة فقط
   if (ctx.res) return ctx.res;
+  if (!ctx.get) { const t = await loadTokens(env, ctx.merchant); if (!t) return json({ error: 'app not installed' }, 403); ctx.get = makeClient(env, ctx.merchant, t); }
   const body = await memo(`coupons:${ctx.merchant}`, 300e3, async () => {
     const coupons = [];
     for (let page = 1; page <= 30; page++) {

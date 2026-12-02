@@ -508,7 +508,7 @@ test('SECURITY: share links are strictly read-only; token-only endpoints refuse 
   // الرابط نفسه ما زال حياً بعد محاولات الحذف
   assert.ok(env.TOKENS.m.has('share:' + c.id));
   // 2) نقاط لتوكن سلة فقط (أسماء عملاء/كوبونات/طلبات/وظائف): ترفض رابط المشاركة
-  for (const p of ['/api/recent', '/api/coupons', '/api/shipments', '/api/competitors/job']) assert.equal((await call('GET', p)).status, 401, p);
+  for (const p of ['/api/recent', '/api/shipments', '/api/competitors/job']) assert.equal((await call('GET', p)).status, 401, p);
   // 3) قائمة طلبات خدمة العملاء (بأرقام الطلبات) لا تُعاد للمشاركة حتى مع list=1
   const care = await (await call('GET', '/api/care-orders?from=2026-11-01&to=2026-11-02&list=1')).text();
   assert.ok(!/"orders"\s*:\s*\[/.test(care) || !care.includes('"list"'));
@@ -545,4 +545,14 @@ test('competitors /recheck: every non-ignored link becomes due again and our cat
   const rows = (await env.DB.prepare("SELECT product, checked FROM comp_item ORDER BY product").all()).results;
   assert.deepEqual(rows.map((x) => [x.product, x.checked === 0]), [['a', true], ['b', true], ['c', false]]);
   assert.equal((await env.DB.prepare("SELECT v FROM meta WHERE merchant = '346539387' AND k = 'cat_force'").first())?.v ?? null, '1');
+});
+
+test('coupons: management (share link) can read coupons and their sales, read-only', async () => {
+  const env = { ...mkEnv(), ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
+  mockFetch(good, { '/coupons': () => ok([{ id: 1, code: 'NOV25', type: 'percentage', amount: { amount: 10 }, status: 'active', start_date: '2026-11-01', expiry_date: '2026-11-30', statistics: { num_of_usage: 40, num_of_customers: 35, coupon_sales: { amount: 8200 } } }], { totalPages: 1 }) });
+  const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
+  const r = await worker.fetch(new Request('https://x.test/api/coupons', { headers: { authorization: 'Share ' + c.id } }), env);
+  assert.equal(r.status, 200); const j = await r.json();
+  assert.equal(j.coupons[0].code, 'NOV25'); assert.equal(j.coupons[0].sales, 8200); assert.equal(j.coupons[0].uses, 40); assert.equal(j.coupons[0].start, '2026-11-01');
+  assert.equal((await worker.fetch(new Request('https://x.test/api/coupons', { method: 'POST', body: '{}', headers: { authorization: 'Share ' + c.id } }), env)).status >= 400, true);
 });

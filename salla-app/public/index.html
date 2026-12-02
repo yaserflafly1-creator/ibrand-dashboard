@@ -605,7 +605,10 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   </section>
 
   <section data-tab="ops" class="card panel sec" id="cpnPanel">
-    <div class="panel-h"><div><h2>الكوبونات</h2><p id="cpnCount">جارٍ التحميل…</p></div></div>
+    <div class="panel-h"><div><h2>الكوبونات ومبيعاتها</h2><p id="cpnCount">جارٍ التحميل…</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="cpnMode" role="group" aria-label="تصفية الكوبونات"><button type="button" data-m="all" class="on">الكل</button><button type="button" data-m="active">النشطة</button><button type="button" data-m="ended">المنتهية</button></div>
+      <select id="cpnSort" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="new">الأحدث أولاً</option><option value="sales">الأعلى مبيعاً</option><option value="uses">الأكثر استخداماً</option></select>
+      <input id="cpnSearch" type="search" placeholder="ابحث بالكود…" autocomplete="off" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit;width:150px"></div></div>
     <div class="mini-kpis" style="grid-template-columns:repeat(3,1fr)">
       <div class="mini"><b id="cpnActive">0</b><span>كوبون نشط</span></div>
       <div class="mini"><b id="cpnUses">0</b><span>مرات الاستخدام</span></div>
@@ -613,7 +616,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     </div>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>الكود</th><th>الخصم</th><th>الحالة</th><th>الاستخدام</th><th>المبيعات</th><th>ينتهي</th></tr></thead>
+        <thead><tr><th>الكود</th><th>الخصم</th><th>الحالة</th><th>الاستخدام</th><th class="mh">العملاء</th><th>المبيعات</th><th class="mh">متوسط الطلب</th><th class="mh">يبدأ</th><th>ينتهي</th></tr></thead>
         <tbody id="cpnRows"></tbody>
       </table>
     </div>
@@ -1803,7 +1806,7 @@ document.querySelectorAll('#invFilter button').forEach(b => b.addEventListener('
 /* ============ Coupons (GET /coupons) و Customers (GET /customers) ============ */
 let CPN = [], cpnError = false;
 function demoCoupons(){
-  const mk = (code,type,value,status,limit,uses,sales,expiry) => ({id:code, code, type, value, currency:'SAR', status, usageLimit:limit, uses, customers:Math.round(uses*.85), sales, expiry, freeShipping:false, groupName:''});
+  const mk = (code,type,value,status,limit,uses,sales,expiry) => ({id:code, code, type, value, currency:'SAR', status, usageLimit:limit, uses, customers:Math.round(uses*.85), sales, expiry, start:'',  freeShipping:false, groupName:''});
   const y = new Date().getFullYear();
   return [mk('RAMADAN20','percentage',20,'active',500,212,18450,`${y}-12-31`), mk('WELCOME50','fixed',50,'active',0,96,7200,''), mk('VIP15','percentage',15,'active',100,41,6120,`${y}-11-30`),
     mk('EID10','percentage',10,'inactive',300,300,9310,`${y-1}-06-30`), mk('FREESHIP','fixed',0,'active',0,57,4100,'')];
@@ -1818,23 +1821,28 @@ async function loadCoupons(){
   renderCoupons();
 }
 function renderCoupons(){
-  if(cpnError){ $('#cpnCount').textContent = 'تعذّر تحميل الكوبونات'; $('#cpnRows').innerHTML = '<tr><td colspan="6" class="empty">تأكد من تفعيل صلاحية marketing.read للتطبيق</td></tr>'; return; }
+  if(cpnError){ $('#cpnCount').textContent = 'تعذّر تحميل الكوبونات'; $('#cpnRows').innerHTML = '<tr><td colspan="9" class="empty">تأكد من تفعيل صلاحية marketing.read للتطبيق</td></tr>'; return; }
   const now = Date.now(), expired = c => c.expiry && Date.parse(c.expiry.replace(' ','T')) < now;
   const active = CPN.filter(c => c.status==='active' && !expired(c));
   $('#cpnActive').textContent = fmt(active.length);
   $('#cpnUses').textContent = fmt(CPN.reduce((s,c) => s+(c.uses||0), 0));
   $('#cpnSales').textContent = money(CPN.reduce((s,c) => s+(c.sales||0), 0)) + ' ' + CURRENCY;
-  $('#cpnCount').textContent = `${fmt(CPN.length)} كوبون`;
-  const rows = CPN.slice().sort((a,b) => (b.sales||0)-(a.sales||0));
+  const q = ($('#cpnSearch').value||'').trim().toLowerCase(), so = $('#cpnSort').value, ts = d => Date.parse(String(d||'').replace(' ','T')) || 0;
+  const rows = CPN.filter(c => (!q || String(c.code).toLowerCase().includes(q)) && (cpnMode==='all' || (cpnMode==='active' ? c.status==='active' && !expired(c) : (expired(c) || c.status!=='active'))))
+    .sort(so==='sales' ? (a,b) => (b.sales||0)-(a.sales||0) : so==='uses' ? (a,b) => (b.uses||0)-(a.uses||0) : (a,b) => ts(b.start)-ts(a.start) || (b.id > a.id ? 1 : -1));
+  $('#cpnCount').textContent = `${fmt(CPN.length)} كوبون · المبيعات منذ إنشاء كل كوبون حتى الآن (من سلة)` + (rows.length !== CPN.length ? ` · المعروض ${fmt(rows.length)}` : '');
   $('#cpnRows').innerHTML = rows.length ? rows.map(c => {
     const off = expired(c) || c.status!=='active';
     const disc = c.type==='percentage' ? c.value+'%' : money(c.value)+' '+CURRENCY;
     const use = c.uses===null ? '—' : fmt(c.uses) + (c.usageLimit ? ' / '+fmt(c.usageLimit) : '');
     return `<tr><td class="oid">${esc(c.code)}${c.groupName?`<br><small style="color:var(--muted)">${esc(c.groupName)}</small>`:''}</td><td>${disc}${c.freeShipping?' + شحن مجاني':''}</td>
       <td><span class="badge ${off?'b-canceled':'b-completed'}">${expired(c)?'منتهي':c.status==='active'?'نشط':'غير نشط'}</span></td>
-      <td>${use}</td><td>${c.sales===null?'—':money(c.sales)+' '+CURRENCY}</td><td>${c.expiry?esc(c.expiry.slice(0,10)):'بدون'}</td></tr>`; }).join('')
-    : '<tr><td colspan="6" class="empty">لا توجد كوبونات</td></tr>';
+      <td>${use}</td><td class="mh">${c.customers==null?'—':fmt(c.customers)}</td><td>${c.sales===null?'—':money(c.sales)+' '+CURRENCY}</td><td class="mh">${c.sales && c.uses ? money(c.sales/c.uses)+' '+CURRENCY : '—'}</td><td class="mh">${c.start?esc(String(c.start).slice(0,10)):'—'}</td><td>${c.expiry?esc(c.expiry.slice(0,10)):'بدون'}</td></tr>`; }).join('')
+    : '<tr><td colspan="9" class="empty">لا توجد كوبونات</td></tr>';
 }
+let cpnMode = 'all';
+document.querySelectorAll('#cpnMode button').forEach(b => b.addEventListener('click', () => { cpnMode = b.dataset.m; document.querySelectorAll('#cpnMode button').forEach(x => x.classList.toggle('on', x===b)); renderCoupons(); }));
+$('#cpnSort').addEventListener('change', renderCoupons); $('#cpnSearch').addEventListener('input', renderCoupons);
 let custSeq = 0;
 async function loadCustomerStats(from, to, cur){
   const seq = ++custSeq;
@@ -2296,8 +2304,8 @@ async function boot(){
     try{ await Promise.race([SDK.init(), new Promise((_,rej) => setTimeout(() => rej(new Error('sdk init timeout')), 5000))]); }
     catch(e){ console.error('SDK init failed', e); }
   }
-  if(SHARE){   // عرض للقراءة فقط: بلا أسماء عملاء/طلبات/كوبونات/شحن
-    ['cpnPanel','shpPanel'].forEach(id => { const el = document.getElementById(id); if(el) el.hidden = true; });
+  if(SHARE){   // عرض للقراءة فقط: بلا أسماء عملاء/طلبات/شحن (الكوبونات ومبيعاتها تظهر للإدارة)
+    ['shpPanel'].forEach(id => { const el = document.getElementById(id); if(el) el.hidden = true; });
     const ob = document.getElementById('orders'); const op = ob && ob.closest('.card'); if(op) op.hidden = true;
     const ex = document.getElementById('export'); if(ex) ex.hidden = true;
     setPreset('month'); loadInventory(); scheduleAuto(); return;
