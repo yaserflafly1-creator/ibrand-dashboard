@@ -592,6 +592,10 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
       <div><h2 style="font-size:.95rem;margin-bottom:10px">حسب طريقة الدفع</h2><ul class="bars" id="cnlPay"></ul></div>
       <div><h2 style="font-size:.95rem;margin-bottom:10px">حسب المدينة</h2><ul class="bars" id="cnlCity"></ul></div>
     </div>
+    <div class="grid-2" style="margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
+      <div><h2 style="font-size:.95rem;margin-bottom:10px">أكثر أسباب الإلغاء</h2><ul class="bars" id="cnlReasons"></ul><p class="period-note" id="cnlReasonNote" style="margin:8px 0 0"></p></div>
+      <div id="cnlNotesBox" hidden><h2 style="font-size:.95rem;margin-bottom:10px">ملاحظات إلغاء أخرى (أكثرها تكراراً)</h2><ul class="bars" id="cnlNotes"></ul></div>
+    </div>
   </section>
 
   <section data-tab="sales" class="card panel sec" id="cmpPanel">
@@ -1615,6 +1619,28 @@ function renderTop(cur){
 /* ============ Main update ============ */
 /* ============ الطلبات الملغية ============ */
 let cnlKind = 'canceled', cnlChart;
+let cnlRsnSeq = 0, cnlRsnKey = '';
+async function loadCancelReasons(from, to){
+  const key = ymd(from)+'_'+ymd(to); if(key === cnlRsnKey && !LIVE) return; cnlRsnKey = key;
+  const seq = ++cnlRsnSeq;
+  let d = null;
+  try{ d = LIVE ? await api(`/api/cancel-reasons?from=${ymd(from)}&to=${ymd(to)}`, {cache:'no-store'}) : demoCancelReasons(); }catch(e){ d = null; }
+  if(seq !== cnlRsnSeq) return;
+  const el = $('#cnlReasons'), note = $('#cnlReasonNote');
+  if(!d){ el.innerHTML = '<li class="empty">تعذّر تحميل الأسباب</li>'; note.textContent = ''; return; }
+  const max = d.reasons.length ? d.reasons[0].n : 1;
+  el.innerHTML = d.reasons.length ? d.reasons.map(r => `<li><div class="row"><b>${esc(r.reason)}</b><span>${fmt(r.n)} طلب · ${r.pct.toFixed(1)}%</span></div><div class="bar"><i style="width:${r.n/max*100}%"></i></div></li>`).join('') : '<li class="empty">لا توجد أسباب محلّلة بعد لهذه الفترة</li>';
+  const parts = [];
+  if(d.total) parts.push(`حُلّل ${fmt(d.analyzed)} من ${fmt(d.total)} طلباً ملغياً`);
+  if(d.pending) parts.push(`الباقي (${fmt(d.pending)}) يُحلَّل تلقائياً في الخلفية`);
+  if(!d.scanComplete) parts.push('أيام هذه الفترة القديمة ما زالت تُمسح، فالأرقام ستكتمل خلال ساعات');
+  parts.push('السبب من ملاحظة الفرع عند تغيير الحالة إلى «ملغي» في سلة');
+  note.textContent = parts.join(' · ');
+  const box = $('#cnlNotesBox'), notes = d.notes || [];
+  box.hidden = SHARE || !notes.length;
+  if(!box.hidden){ const mx = notes[0].n || 1; $('#cnlNotes').innerHTML = notes.slice(0,10).map(x => `<li><div class="row"><b dir="auto">${esc(x.note)}</b><span>${fmt(x.n)}</span></div><div class="bar"><i style="width:${x.n/mx*100}%"></i></div></li>`).join(''); }
+}
+function demoCancelReasons(){ return {total:120, analyzed:110, pending:10, scanComplete:true, reasons:[{reason:'عدم توفر المنتج',n:52,pct:47.3},{reason:'بطلب العميل',n:24,pct:21.8},{reason:'عدم رد العميل',n:15,pct:13.6},{reason:'طلب مكرر',n:9,pct:8.2},{reason:'بدون سبب مكتوب',n:10,pct:9.1}], notes:[{note:'العميل يريد تغيير المنتج',n:3}]}; }
 function renderCancel(cur, from, to){
   const L = cur.lostDetail && cur.lostDetail[cnlKind]; if(!L) return;
   const isC = cnlKind==='canceled';
@@ -1627,6 +1653,7 @@ function renderCancel(cur, from, to){
     <li><div class="row"><b>${esc(p.name)}</b><span>${fmt(p.qty)} قطعة · ${money(p.total)} ${CURRENCY}</span></div>
     <div class="bar"><i style="width:${p.qty/max*100}%"></i></div></li>`).join('') : '<li class="empty">لا توجد بيانات</li>';
   renderBars('#cnlPay', L.pay, PAY_AR); renderBars('#cnlCity', L.city);
+  if(isC) loadCancelReasons(from, to);
   // الرسم: عدد الملغية حسب التجميع المختار (يومي/شهري/سنوي)
   const ci = isC ? 3 : 5, vi = isC ? 4 : 6, sr = buildSeries(from, to, state.gran), vals = new Array(sr.labels.length).fill(0);
   (cur.series||[]).forEach(r => { const i = sr.idx[sr.keyOf(r[0])]; if(i===undefined) return; sr.cnt[i] += r[ci]||0; vals[i] += r[vi]||0; });

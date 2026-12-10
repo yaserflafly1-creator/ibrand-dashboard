@@ -1,9 +1,10 @@
 import { normalizeOrder, normalizeCoupon, normalizeShipment, mapStatus } from './salla.js';
 import { sumDays, seriesOf, categoryStats, sumBaskets } from './agg.js';
-import { ensureSchema, getMeta, setMeta, rangeRows, coverage, readInventory, campaignStats, customerStats, customerTotal, readCatalog, basketRows, monthlyStats, rangeTotals } from './db.js';
+import { ensureSchema, getMeta, setMeta, rangeRows, coverage, readInventory, campaignStats, customerStats, customerTotal, readCatalog, basketRows, monthlyStats, rangeTotals, upsertCanceled, pendingCancel, saveCancelReasons, cancelReasonStats } from './db.js';
 import { suggestFor, SUGGEST_SITES, matchScore, normText, makeRivalIndex, rivalOf } from './suggest.js';
 import { compList, compUpsert, compDelete, compIgnore, compVerify, compOne, compDue, compSave, validCompetitorUrl, checkCompetitorUrl } from './comp.js';
 import { toCsv, periodRange, buildReport, REPORTS } from './export.js';
+import { cancelWork } from './cancel.js';
 import { syncMerchant, priceMap, priceLines, catalogBlob, addDays, riyadhDay, CAMPAIGN_DAYS_DEFAULT } from './sync.js';
 
 /* ذاكرة مؤقتة داخل الـ isolate: تخفف النداءات المتكررة دون استهلاك عمليات كتابة KV */
@@ -489,6 +490,22 @@ async function handleCare(req, env) {
   }
 }
 
+/* ---------- /api/cancel-reasons?from&to: أكثر أسباب الإلغاء (من ملاحظات سجل الطلبات، تُجمع في الخلفية) ----------
+   للإدارة (رابط المشاركة) المجموعات وأعدادها فقط؛ نصوص الملاحظات (بأرقام مخفية) لتوكن سلة فقط لأنها قد تحوي بيانات عملاء */
+async function handleCancelReasons(req, env) {
+  const ctx = await dataContext(req, env);
+  if (ctx.res) return ctx.res;
+  const q = new URL(req.url).searchParams;
+  if (!validRange(q)) return json({ error: 'bad range' }, 400);
+  let from = q.get('from'), to = q.get('to'); if (from > to) [from, to] = [to, from];
+  await ensureSchema(env.DB);
+  const st = await cancelReasonStats(env.DB, ctx.merchant, from, to), scan = await getMeta(env.DB, ctx.merchant, 'cancel_scan', {});
+  const pending = st.rows.filter((r) => r.reason == null).reduce((a, r) => a + r.n, 0), total = st.rows.reduce((a, r) => a + r.n, 0), analyzed = total - pending;
+  const reasons = st.rows.filter((r) => r.reason != null).sort((a, b) => b.n - a.n).map((r) => ({ reason: r.reason, n: r.n, pct: analyzed ? Math.round((r.n / analyzed) * 1000) / 10 : 0 }));
+  const scannedFrom = scan.done ? null : (scan.ptr ? addDays(scan.ptr, 1) : riyadhDay(Date.now()));
+  return json({ from, to, total, analyzed, pending, reasons, notes: ctx.shared ? [] : st.notes.map((x) => ({ note: x.note, n: x.n })), scanComplete: !!scan.done || (scannedFrom && from >= scannedFrom), scannedFrom });
+}
+
 /* ---------- /api/yoy?year=2026: مقارنة كل شهر بنظيره في السنة السابقة (من الملخصات اليومية) ---------- */
 async function handleYoy(req, env) {
   const ctx = await dataContext(req, env);
@@ -855,6 +872,10 @@ export async function compCron(env, now = Date.now()) {
     await pool(due, 8, (d) => checkComp(env, merchant, d.id, now));
     n += due.length;
     try { await compWeekly(env, merchant, now); } catch (e) { /* لا نُفشل فحص الأسعار */ }
+    try {   // أسباب الإلغاء: مسح الأيام القديمة + قراءة سجلات الطلبات الملغية (دفعة صغيرة كل 5 دقائق)
+      const tokens = await loadTokens(env, merchant);
+      if (tokens) await cancelWork(env, merchant, makeClient(env, merchant, tokens), { getMeta, setMeta, upsertCanceled, pendingCancel, saveCancelReasons, normalizeOrder, riyadhDay, addDays }, now);
+    } catch (e) { /* ثانوي */ }
   }
   return n;
 }
@@ -885,6 +906,7 @@ export default {
       if (pathname === '/api/search-gaps' && req.method === 'GET') return await handleSearchGaps(req, env);
       if (pathname === '/api/care-orders' && req.method === 'GET') return await handleCare(req, env);
       if (pathname === '/api/yoy' && req.method === 'GET') return await handleYoy(req, env);
+      if (pathname === '/api/cancel-reasons' && req.method === 'GET') return await handleCancelReasons(req, env);
       if (pathname === '/api/chat-stats' && req.method === 'GET') return await handleChatStats(req, env);
       if (pathname === '/api/chat-management' && req.method === 'GET') return await handleChatManagement(req, env);
       if (pathname.startsWith('/api/competitors')) return await handleCompetitors(req, env);

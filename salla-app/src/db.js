@@ -19,7 +19,10 @@ export async function ensureSchema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS cust_first (merchant TEXT NOT NULL, cid TEXT NOT NULL, first_day TEXT NOT NULL, PRIMARY KEY (merchant, cid))'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_cust_first ON cust_first (merchant, first_day)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_attr_pending ON order_attr (merchant, att, day)'),
-    db.prepare('CREATE INDEX IF NOT EXISTS idx_attr_day ON order_attr (merchant, day)')
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_attr_day ON order_attr (merchant, day)'),
+    // الطلبات الملغية وسبب إلغائها (من ملاحظة سجل الطلب): reason فارغ = لم يُقرأ السجل بعد
+    db.prepare('CREATE TABLE IF NOT EXISTS cancel_order (merchant TEXT NOT NULL, id TEXT NOT NULL, day TEXT NOT NULL, reason TEXT, note TEXT, PRIMARY KEY (merchant, id))'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_cancel_day ON cancel_order (merchant, day)')
   ]);
   // عمود الخاضع للضريبة أُضيف لاحقاً: ALTER يفشل بهدوء إن كان موجوداً
   try { await db.prepare('ALTER TABLE catalog ADD COLUMN taxable INTEGER NOT NULL DEFAULT 1').run(); } catch (e) { /* موجود */ }
@@ -182,4 +185,15 @@ export async function campaignStats(db, m, from, to) {
   }
   const byTotal = (a, b) => b.total - a.total;
   return { sources: Object.values(src).map((e) => ({ ...e, total: Math.round(e.total * 100) / 100 })).sort(byTotal), campaigns: camps.sort(byTotal).slice(0, 40), attributed, total };
+}
+
+/* أسباب الإلغاء */
+export const upsertCanceled = (db, m, rows) => multiInsert(db, 'INSERT INTO cancel_order (merchant, id, day)', 'ON CONFLICT(merchant, id) DO NOTHING',
+  rows.map((r) => [m, String(r.id), r.day]), 3);
+export const pendingCancel = async (db, m, limit) => (await db.prepare('SELECT id FROM cancel_order WHERE merchant = ? AND reason IS NULL ORDER BY day DESC LIMIT ?').bind(m, limit).all()).results.map((r) => r.id);
+export const saveCancelReasons = (db, m, rows) => batched(db, rows.map((r) => db.prepare('UPDATE cancel_order SET reason = ?, note = ? WHERE merchant = ? AND id = ?').bind(r.reason, r.note || '', m, String(r.id))));
+export async function cancelReasonStats(db, m, from, to) {
+  const { results } = await db.prepare('SELECT reason, COUNT(*) AS n FROM cancel_order WHERE merchant = ? AND day BETWEEN ? AND ? GROUP BY reason').bind(m, from, to).all();
+  const notes = (await db.prepare("SELECT note, COUNT(*) AS n FROM cancel_order WHERE merchant = ? AND day BETWEEN ? AND ? AND reason = 'أخرى' AND note <> '' GROUP BY note ORDER BY n DESC LIMIT 15").bind(m, from, to).all()).results;
+  return { rows: results.map((r) => ({ reason: r.reason, n: r.n })), notes };
 }

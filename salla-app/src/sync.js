@@ -2,6 +2,7 @@
 // نحترم قيود سلة (30 طلباً في الصفحة، صفحات متسلسلة) وحد نداءات Cloudflare لكل تشغيل (SYNC_BUDGET).
 import { normalizeOrder, normalizeInventoryItem, normalizeAttribution, buildPriceMap } from './salla.js';
 import { emptyDay, addOrder, roundDay, emptyBasket, addBasket, roundBasket, VALID } from './agg.js';
+import { upsertCanceled } from './db.js';
 import { ensureSchema, getMeta, setMeta, upsertDays, upsertInventory, dropOldInventory, readInventory, upsertPrices, readPrices, upsertCatalog, readCatalog, upsertCustDays, initCustFirst, seedCatalog, dropDaysBefore, setDbHook, loadedDays, upsertBaskets, upsertOrderRows, pendingAttr, setAttr } from './db.js';
 
 const DAY = 864e5;
@@ -63,7 +64,7 @@ async function syncOrdersRange(ctx, a, b) {
   const baskets = new Map();
   for (let d = a; d <= b; d = addDays(d, 1)) { days.set(d, emptyDay(d)); baskets.set(d, emptyBasket(d)); }
   let pages = 0;
-  const attrRows = [], custRows = [];
+  const attrRows = [], custRows = [], cancelRows = [];
   for (let page = 1; ; page++) {
     // نحجز نداءات D1 النهائية (الأيام + الطلبات + العملاء ≈ 3-5 دفعات) كي لا نتجاوز حد النداءات الفرعية
     if (ctx.used + 6 >= ctx.budget) return { ok: false, pages };
@@ -77,6 +78,7 @@ async function syncOrdersRange(ctx, a, b) {
       addOrder(days.get(o.day), o);
       if (VALID(o.status)) addBasket(baskets.get(o.day), o, (n) => ctx.prices.get(String(n).trim().toLowerCase())?.cat || '');
       if (o.customerId != null && o.day >= ctx.custFloor && (o.status === 'completed' || o.status === 'shipping')) custRows.push([o.customerId, o.day]);   // إحصاءات العملاء لآخر CUST_DAYS يوماً فقط (حد كتابة D1 اليومي)
+      if (o.status === 'canceled' && o.sallaId != null) cancelRows.push({ id: o.sallaId, day: o.day });   // لأسباب الإلغاء
       if (o.day >= ctx.attrFloor && o.sallaId != null) attrRows.push({ id: o.sallaId, day: o.day, status: o.status, total: o.total });
     }
     if (page >= (j.pagination?.totalPages ?? 1)) break;
@@ -84,6 +86,7 @@ async function syncOrdersRange(ctx, a, b) {
   await upsertDays(ctx.db, ctx.merchant, [...days.values()].map(roundDay));
   await upsertBaskets(ctx.db, ctx.merchant, [...baskets.values()].map((x) => roundBasket(x)));
   if (attrRows.length) await upsertOrderRows(ctx.db, ctx.merchant, attrRows);
+  if (cancelRows.length) { try { await upsertCanceled(ctx.db, ctx.merchant, cancelRows); } catch (e) { /* ثانوي */ } }
   // إحصاءات العملاء ثانوية: فشل كتابتها لا يُسقط مزامنة الطلبات
   if (custRows.length) { try { await upsertCustDays(ctx.db, ctx.merchant, custRows); } catch (e) { ctx.custError = String(e.message || e).slice(0, 120); } }
   return { ok: true, pages };

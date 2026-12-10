@@ -556,3 +556,18 @@ test('coupons: management (share link) can read coupons and their sales, read-on
   assert.equal(j.coupons[0].code, 'NOV25'); assert.equal(j.coupons[0].sales, 8200); assert.equal(j.coupons[0].uses, 40); assert.equal(j.coupons[0].start, '2026-11-01');
   assert.equal((await worker.fetch(new Request('https://x.test/api/coupons', { method: 'POST', body: '{}', headers: { authorization: 'Share ' + c.id } }), env)).status >= 400, true);
 });
+
+test('cancel-reasons: grouped reasons for a period; raw notes (masked) for the Salla token only, never for share links', async () => {
+  const env = mkEnv(); mockFetch(good); await ensureSchema(env.DB);
+  const ins = (id, day, reason, note) => env.DB.prepare('INSERT INTO cancel_order (merchant, id, day, reason, note) VALUES (?, ?, ?, ?, ?)').bind('346539387', String(id), day, reason, note).run();
+  await ins(1, '2026-11-02', 'عدم توفر المنتج', 'عدم توفر'); await ins(2, '2026-11-03', 'عدم توفر المنتج', 'نفد'); await ins(3, '2026-11-03', 'أخرى', 'ملاحظة خاصة ••••');
+  await ins(4, '2026-11-04', null, null); await ins(5, '2026-10-01', 'بطلب العميل', '');
+  const j = await (await get(env, '/api/cancel-reasons?from=2026-11-01&to=2026-11-30')).json();
+  assert.equal(j.total, 4); assert.equal(j.analyzed, 3); assert.equal(j.pending, 1);
+  assert.deepEqual(j.reasons.map((r) => [r.reason, r.n]), [['عدم توفر المنتج', 2], ['أخرى', 1]]);
+  assert.equal(j.reasons[0].pct, 66.7); assert.equal(j.notes[0].note, 'ملاحظة خاصة ••••');
+  const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
+  const sj = await (await worker.fetch(new Request('https://x.test/api/cancel-reasons?from=2026-11-01&to=2026-11-30', { headers: { authorization: 'Share ' + c.id } }), env)).json();
+  assert.equal(sj.reasons.length, 2); assert.deepEqual(sj.notes, []);
+  assert.equal((await worker.fetch(new Request('https://x.test/api/cancel-reasons?from=2026-11-01&to=2026-11-30'), env)).status, 401);
+});
