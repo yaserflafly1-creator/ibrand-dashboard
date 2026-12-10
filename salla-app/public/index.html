@@ -1857,14 +1857,15 @@ function renderCoupons(){
   const q = ($('#cpnSearch').value||'').trim().toLowerCase(), so = $('#cpnSort').value, ts = d => Date.parse(String(d||'').replace(' ','T')) || 0;
   const rows = CPN.filter(c => (!q || String(c.code).toLowerCase().includes(q)) && (cpnMode==='all' || (cpnMode==='active' ? c.status==='active' && !expired(c) : (expired(c) || c.status!=='active'))))
     .sort(so==='sales' ? (a,b) => (b.sales||0)-(a.sales||0) : so==='uses' ? (a,b) => (b.uses||0)-(a.uses||0) : (a,b) => ts(b.start)-ts(a.start) || (b.id > a.id ? 1 : -1));
-  $('#cpnCount').textContent = `${fmt(CPN.length)} كوبون · المبيعات منذ إنشاء كل كوبون حتى الآن (من سلة)` + (rows.length !== CPN.length ? ` · المعروض ${fmt(rows.length)}` : '');
+  const pend = CPN.filter(c => c.statsPending).length;
+  $('#cpnCount').textContent = `${fmt(CPN.length)} كوبون · الاستخدام والمبيعات من طلبات كل كوبون منذ بدايته (الطلبات المكتملة والمشحونة فقط، كما في تقرير سلة)` + (pend ? ` · يُحسب ${fmt(pend)} كوبوناً في الخلفية` : '') + (rows.length !== CPN.length ? ` · المعروض ${fmt(rows.length)}` : '');
   $('#cpnRows').innerHTML = rows.length ? rows.map(c => {
     const off = expired(c) || c.status!=='active';
     const disc = c.type==='percentage' ? c.value+'%' : money(c.value)+' '+CURRENCY;
-    const use = c.uses===null ? '—' : fmt(c.uses) + (c.usageLimit ? ' / '+fmt(c.usageLimit) : '');
+    const use = c.uses==null ? (c.statsPending ? '<span style="color:var(--muted);font-size:.8rem">يُحسب…</span>' : '—') : fmt(c.uses) + (c.usageLimit ? ' / '+fmt(c.usageLimit) : '');
     return `<tr><td class="oid">${esc(c.code)}${c.groupName?`<br><small style="color:var(--muted)">${esc(c.groupName)}</small>`:''}</td><td>${disc}${c.freeShipping?' + شحن مجاني':''}</td>
       <td><span class="badge ${off?'b-canceled':'b-completed'}">${expired(c)?'منتهي':c.status==='active'?'نشط':'غير نشط'}</span></td>
-      <td>${use}</td><td class="mh">${c.customers==null?'—':fmt(c.customers)}</td><td>${c.sales===null?'—':money(c.sales)+' '+CURRENCY}</td><td class="mh">${c.sales && c.uses ? money(c.sales/c.uses)+' '+CURRENCY : '—'}</td><td class="mh">${c.start?esc(String(c.start).slice(0,10)):'—'}</td><td>${c.expiry?esc(c.expiry.slice(0,10)):'بدون'}</td></tr>`; }).join('')
+      <td>${use}</td><td class="mh">${c.customers==null?'—':fmt(c.customers)}</td><td>${c.sales===null?'—':money(c.sales)+' '+CURRENCY}</td><td class="mh">${c.sales && (c.validOrders || c.uses) ? money(c.sales/(c.validOrders || c.uses))+' '+CURRENCY : '—'}</td><td class="mh">${c.start?esc(String(c.start).slice(0,10)):'—'}</td><td>${c.expiry?esc(c.expiry.slice(0,10)):'بدون'}</td></tr>`; }).join('')
     : '<tr><td colspan="9" class="empty">لا توجد كوبونات</td></tr>';
 }
 let cpnMode = 'all';

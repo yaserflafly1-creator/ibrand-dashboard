@@ -5,6 +5,7 @@ import { suggestFor, SUGGEST_SITES, matchScore, normText, makeRivalIndex, rivalO
 import { compList, compUpsert, compDelete, compIgnore, compVerify, compOne, compDue, compSave, validCompetitorUrl, checkCompetitorUrl } from './comp.js';
 import { toCsv, periodRange, buildReport, REPORTS } from './export.js';
 import { cancelWork } from './cancel.js';
+import { couponWork } from './coupons.js';
 import { syncMerchant, priceMap, priceLines, catalogBlob, addDays, riyadhDay, CAMPAIGN_DAYS_DEFAULT } from './sync.js';
 
 /* ذاكرة مؤقتة داخل الـ isolate: تخفف النداءات المتكررة دون استهلاك عمليات كتابة KV */
@@ -664,7 +665,15 @@ async function handleCoupons(req, env) {
       (j.data || []).forEach((c) => { if (c.status !== 'deleted') coupons.push(normalizeCoupon(c)); });
       if (page >= (j.pagination?.totalPages ?? 1)) break;
     }
-    return { coupons };
+    // سلة لا تُرجع الإحصاءات في القائمة: نكمّلها مما حسبناه من الطلبات (couponWork)
+    await ensureSchema(env.DB);
+    const st = await getMeta(env.DB, ctx.merchant, 'cpn_stats', {});
+    for (const c of coupons) {
+      const s = st[c.code];
+      if (s) { c.uses = s.valid; c.allOrders = s.orders; c.validOrders = s.valid; c.sales = s.sales; c.customers = s.customers; c.statsAt = s.at; }
+      else if (c.uses === null) c.statsPending = true;
+    }
+    return { coupons, statsPending: coupons.filter((c) => c.statsPending).length };
   });
   return json(body);
 }
@@ -875,6 +884,10 @@ export async function compCron(env, now = Date.now()) {
     try {   // أسباب الإلغاء: مسح الأيام القديمة + قراءة سجلات الطلبات الملغية (دفعة صغيرة كل 5 دقائق)
       const tokens = await loadTokens(env, merchant);
       if (tokens) await cancelWork(env, merchant, makeClient(env, merchant, tokens), { getMeta, setMeta, upsertCanceled, pendingCancel, saveCancelReasons, normalizeOrder, riyadhDay, addDays }, now);
+    } catch (e) { /* ثانوي */ }
+    try {   // إحصاءات الكوبونات (الاستخدام والمبيعات) من الطلبات المصفّاة بالكود
+      const tokens = await loadTokens(env, merchant);
+      if (tokens) await couponWork(env, merchant, makeClient(env, merchant, tokens), { getMeta, setMeta, normalizeOrder, riyadhDay }, now);
     } catch (e) { /* ثانوي */ }
   }
   return n;
