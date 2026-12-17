@@ -235,7 +235,7 @@ dialog::backdrop{background:rgba(42,26,36,.45);backdrop-filter:blur(2px)}
   .kpi.hero{grid-column:1/-1}
   .filters{padding:10px}
   .filters>*{flex:1 1 100%}
-  .seg{display:flex}.seg button{flex:1;padding:7px 6px}
+  .seg{display:flex;flex-wrap:wrap;border-radius:14px;max-width:100%}.seg button{flex:1;padding:7px 6px}
   .range .field{flex:1 1 130px}
   .btn{justify-content:center}
   .chart-box{height:240px}
@@ -251,12 +251,13 @@ dialog::backdrop{background:rgba(42,26,36,.45);backdrop-filter:blur(2px)}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:none;border:1px solid var(--border,#f0cfe0);background:#fff;color:var(--ink,#2b1020);border-radius:999px;padding:9px 16px;font:inherit;font-size:.9rem;cursor:pointer;white-space:nowrap}
 .tabs button.on{background:var(--pink-600,#db2777);border-color:var(--pink-600,#db2777);color:#fff;font-weight:700}
+.attn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.attn-card{text-align:start;font:inherit;color:inherit;background:#fff;border:1px solid var(--border);border-inline-start:5px solid var(--c,#db2777);border-radius:14px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:.15s}
+.attn-card:hover{box-shadow:0 4px 14px rgba(219,39,119,.12);transform:translateY(-1px)}
+.attn-card b{font-size:1.35rem;line-height:1.3}.attn-card span{font-weight:600}.attn-card em{font-style:normal;font-size:.78rem;color:var(--muted);line-height:1.5}.attn-card i{font-style:normal;font-size:.8rem;color:var(--c,#db2777);font-weight:700;margin-top:4px}
 body[data-tab="overview"] [data-tab]:not([data-tab="overview"]){display:none!important}
-body[data-tab="products"] [data-tab]:not([data-tab="products"]){display:none!important}
 body[data-tab="sales"] [data-tab]:not([data-tab="sales"]){display:none!important}
-body[data-tab="cancel"] [data-tab]:not([data-tab="cancel"]){display:none!important}
 body[data-tab="ops"] [data-tab]:not([data-tab="ops"]){display:none!important}
-body[data-tab="cx"] [data-tab]:not([data-tab="cx"]){display:none!important}
 body[data-tab="buy"] [data-tab]:not([data-tab="buy"]){display:none!important}
 body[data-tab="care"] [data-tab]:not([data-tab="care"]){display:none!important}
 .ai-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
@@ -268,7 +269,6 @@ body[data-tab="care"] [data-tab]:not([data-tab="care"]){display:none!important}
 .ai-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-top:1px solid var(--border);font-size:.88rem}.ai-row:first-child{border-top:0}
 .ai-row .bar{grid-column:1/-1;height:5px;border-radius:99px;background:var(--border);overflow:hidden}.ai-row .bar i{display:block;height:100%;background:#ec4899}
 .ai-empty{color:var(--muted);font-size:.85rem;padding:6px 0}
-body[data-tab="ai"] [data-tab]:not([data-tab="ai"]){display:none!important}
 body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
 /* كمل احتياجك */
 .cx-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
@@ -346,20 +346,21 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   </div>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="أقسام اللوحة">
-    <button type="button" role="tab" data-t="overview" class="on">نظرة عامة</button>
-    <button type="button" role="tab" data-t="products">المنتجات والتصنيفات</button>
+    <button type="button" role="tab" data-t="overview" class="on">الملخص</button>
+    <button type="button" role="tab" data-t="sales">المبيعات</button>
+    <button type="button" role="tab" data-t="ops">المخزون والإلغاء</button>
     <button type="button" role="tab" data-t="comp">المنافسون</button>
-    <button type="button" role="tab" data-t="sales">العملاء والمبيعات</button>
-    <button type="button" role="tab" data-t="cancel">الملغي</button>
-    <button type="button" role="tab" data-t="ops">المخزون والشحن</button>
-    <button type="button" role="tab" data-t="care">خدمة العملاء</button>
+    <button type="button" role="tab" data-t="care">العملاء</button>
     <button type="button" role="tab" data-t="buy">المشتريات</button>
-    <button type="button" role="tab" data-t="ai">المساعد الذكي</button>
-    <button type="button" role="tab" data-t="cx">كمل احتياجك</button>
   </nav>
 
   <!-- KPIs -->
   <section data-tab="overview" class="grid-kpi" id="kpis" aria-label="المؤشرات الرئيسية"></section>
+
+  <section data-tab="overview" class="card panel sec" id="attnPanel">
+    <div class="panel-h"><div><h2>ما يحتاج انتباهكم</h2><p>أهم ما يستحق التحرك الآن · اضغط أي بطاقة لرؤية التفاصيل</p></div></div>
+    <div class="attn-grid" id="attnCards"></div>
+  </section>
 
   <!-- Charts -->
   <section data-tab="overview" class="grid-charts">
@@ -385,7 +386,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   </section>
 
   <!-- Tables -->
-  <section data-tab="overview" class="grid-bottom">
+  <section data-tab="sales" class="grid-bottom">
     <div class="card panel">
       <div class="panel-h">
         <div><h2>أحدث الطلبات</h2><p id="ordersCount"></p></div>
@@ -449,7 +450,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
       <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="compAvail" title="حالة التوفر عند المنافس" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="">كل الحالات</option><option value="1">متوفر عندهم</option><option value="0">غير متوفر عندهم</option></select><select id="compDiff" title="تصفية بالفرق في السعر" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="">كل الفروق</option><option value="same">متقارب (±2%)</option><option value="exp10">أنت أغلى حتى 10%</option><option value="exp50">أنت أغلى 10–50%</option><option value="expx">أنت أغلى أكثر من 50% (غالباً مطابقة خاطئة)</option><option value="chp">أنت أرخص</option></select><input id="compPmin" type="number" min="0" placeholder="سعرنا من" style="width:92px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;font:inherit"><input id="compPmax" type="number" min="0" placeholder="إلى" style="width:76px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;font:inherit"><select id="compMatch" title="تصفية بنسبة التطابق" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="">كل نسب التطابق</option><option value="hi">عالٍ (باركود أو ≥80%)</option><option value="mid">متوسط (50–79%)</option><option value="lo">منخفض (&lt;50%)</option></select><select id="compSort" title="الترتيب" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="diff">ترتيب: الأغلى منهم أولاً</option><option value="cheap">ترتيب: الأرخص أولاً</option><option value="match">ترتيب: التطابق الأعلى</option><option value="name">ترتيب: اسم المنتج</option></select><select id="compFilter" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="">كل المنافسين</option></select><input id="compSearch" type="search" placeholder="ابحث باسم المنتج…" autocomplete="off" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit;min-width:160px"></div>
     </div>
     <div id="compCount" class="period-note" style="margin:0 0 6px"></div><div class="tbl-wrap"><table><thead><tr><th>المنتج</th><th>المنافس</th><th>سعرنا</th><th>سعرهم</th><th>الفرق</th><th>الحالة</th><th class="mh">التطابق</th><th class="mh">آخر فحص</th><th></th></tr></thead><tbody id="compRows"></tbody></table></div>
-    <details style="margin-top:14px" id="compAdd" open><summary style="cursor:pointer;font-weight:700">إضافة منتجات للمراقبة</summary>
+    <details style="margin-top:14px" id="compAdd"><summary style="cursor:pointer;font-weight:700">إضافة منتجات للمراقبة</summary>
       <div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px 0">
         <b>الطريقة 1 · كل المنافسين دفعة واحدة (الأسهل)</b>
         <p class="period-note" style="margin:6px 0 8px">يبحث عن المنتجات الأكثر مبيعاً عندك في <b>كل المنافسين</b> بالباركود ثم بالاسم، <b>ويعمل على الخادم</b>: تقدر تخرج من الصفحة أو تغلقها ويكمل وحده (ويعيد البحث <b>كل أسبوع</b> لأعلى 100 منتج). الباركود يُضاف <b>«متحققاً»</b>، والاسم من 60% يُضاف <b>«غير متحقق»</b> وتظهر نسبته في عمود التطابق لتراجعه أنت (فلتر «غير متحقق منها»).</p>
@@ -499,7 +500,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     </div>
   </section>
 
-  <section data-tab="products" class="card panel sec">
+  <section data-tab="sales" class="card panel sec">
     <div class="panel-h">
       <div><h2>مبيعات المنتجات</h2><p id="prodCount"></p></div>
       <div class="field search">
@@ -516,7 +517,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     <button class="linkbtn more" id="prodMore" type="button" hidden>عرض الكل</button>
   </section>
 
-  <section data-tab="products" class="card panel sec" id="catPanel">
+  <section data-tab="sales" class="card panel sec" id="catPanel">
     <div class="panel-h"><div><h2>المبيعات حسب التصنيف</h2><p id="catSub">نسبة تأثير كل تصنيف على المبيعات</p></div></div>
     <div class="tbl-wrap">
       <table class="cat-tbl" style="min-width:560px">
@@ -529,7 +530,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     <p class="period-note" id="catNote" style="margin:10px 0 0"></p>
   </section>
 
-  <section data-tab="products" class="card panel sec" id="bskPanel">
+  <section data-tab="sales" class="card panel sec" id="bskPanel">
     <div class="panel-h"><div><h2>تحليل سلة المشتريات</h2><p id="bskSub">سلوك العملاء في الشراء خلال الفترة المحددة</p></div></div>
     <div class="mini-kpis" id="bskKpis" style="grid-template-columns:repeat(4,1fr)"></div>
     <div class="grid-charts bsk-grid" style="grid-template-columns:1fr 1fr;margin-bottom:0">
@@ -596,7 +597,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     <p class="period-note" id="shpNote" style="margin:12px 0 0"></p>
   </section>
 
-  <section data-tab="cancel" class="card panel sec" id="cnlPanel">
+  <section data-tab="ops" class="card panel sec" id="cnlPanel">
     <div class="panel-h">
       <div><h2>الطلبات الملغية</h2><p id="cnlSub"></p></div>
       <div class="seg" id="cnlKind" role="group" aria-label="النوع">
@@ -631,7 +632,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     <p class="period-note" id="cmpNote" style="margin:12px 0 0"></p>
   </section>
 
-  <section data-tab="ops" class="card panel sec" id="cpnPanel">
+  <section data-tab="sales" class="card panel sec" id="cpnPanel">
     <div class="panel-h"><div><h2>الكوبونات ومبيعاتها</h2><p id="cpnCount">جارٍ التحميل…</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="cpnMode" role="group" aria-label="تصفية الكوبونات"><button type="button" data-m="all" class="on">الكل</button><button type="button" data-m="active">النشطة</button><button type="button" data-m="ended">المنتهية</button></div>
       <select id="cpnSort" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="new">الأحدث أولاً</option><option value="sales">الأعلى مبيعاً</option><option value="uses">الأكثر استخداماً</option></select>
@@ -660,7 +661,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     <p class="period-note" id="careNote" style="margin:10px 0 0"></p>
   </section>
 
-  <section data-tab="ai" class="card panel sec" id="aiPanel">
+  <section data-tab="care" class="card panel sec" id="aiPanel">
     <div class="panel-h"><div><h2>المساعد الذكي · تقرير الإدارة</h2><p id="aiSub">أرقام مجمّعة لآخر 30 يوماً (لا تتأثر بفلتر التاريخ) · بلا نصوص محادثات</p></div><button class="btn" id="aiRefresh" type="button">تحديث</button></div>
     <div class="ai-cards" id="aiHead"></div>
     <div class="ai-grid">
@@ -692,7 +693,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   </section>
 
   <!-- كمل احتياجك: اقتراحات المنتجات المكمّلة (أرقام مجمّعة فقط) -->
-  <div data-tab="cx" id="cxPanel" hidden aria-label="كمل احتياجك">
+  <div data-tab="buy" id="cxPanel" hidden aria-label="كمل احتياجك">
     <div class="panel-h" style="margin:6px 4px 12px">
       <div><h2 style="font-size:1.15rem">كمل احتياجك</h2><p id="cxSub">أداء اقتراحات المنتجات المكمّلة</p></div>
       <span class="period-note" id="cxRange" style="margin:0"></span>
@@ -721,7 +722,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   <dialog id="shareDlg"><div class="dlg" id="shareDlgBody"></div></dialog>
   <dialog id="orderDlg"><div class="dlg" id="orderDlgBody"></div></dialog>
 
-  <footer>داخل سلة تُعرض بيانات متجرك الحقيقية وتُحدَّث تلقائياً؛ وخارجها (أو بـ ?demo) تُعرض بيانات تجريبية · الإصدار 2026-11-15 (تقرير الإدارة للمساعد الذكي، أصناف يونيو 2025 والتوفر)</footer>
+  <footer>داخل سلة تُعرض بيانات متجرك الحقيقية وتُحدَّث تلقائياً؛ وخارجها (أو بـ ?demo) تُعرض بيانات تجريبية · الإصدار 2026-12-17 (هيكلة مبسطة: 6 أقسام وما يحتاج انتباهكم)</footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -1151,6 +1152,24 @@ document.addEventListener('click', async e => {
   finally{ btn.disabled = false; btn.textContent = old; }
 });
 
+/* ============ ما يحتاج انتباهكم (الملخص) ============ */
+let ATTN_CNL = null, ATTN_REASONS = null, ATTN_SALES = null;
+function goTo(tab, id){ setTab(tab); setTimeout(() => { const el = document.getElementById(id); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 80); }
+function renderAttn(){
+  const el = $('#attnCards'); if(!el) return;
+  const cards = [];
+  const S = ATTN_SALES;
+  if(S && S.prev > 0){ const d = (S.cur/S.prev - 1) * 100;
+    cards.push({c: d < -5 ? '#dc2626' : d > 5 ? '#16a34a' : '#64748b', v: `${d>=0?'▲ +':'▼ '}${Math.abs(d).toFixed(1)}%`, t: 'المبيعات مقارنة بالفترة السابقة', e: `${money(S.cur)} ${CURRENCY} مقابل ${money(S.prev)} ${CURRENCY}`, a: 'تفاصيل المبيعات', go: ['sales','top']}); }
+  if(LOST && LOST.outCount) cards.push({c:'#dc2626', v: `${money(LOST.lostPerDay)} ${CURRENCY} يومياً`, t: `${fmt(LOST.outCount)} صنفاً رائجاً نافداً الآن`, e: 'مبيعات تضيع كل يوم حتى يتوفر المخزون', a: 'قائمة الأصناف النافدة', go: ['ops','lostPanel']});
+  if(LOST && LOST.soonCount) cards.push({c:'#d97706', v: fmt(LOST.soonCount), t: 'أصناف رائجة ستنفد خلال أسبوع', e: 'اطلبوها الآن قبل أن تنفد', a: 'عرض ما سينفد', go: ['ops','lostPanel'], m: 'soon'});
+  if(CF && !CF.empty && CF.overall && CF.overall.pricierSelling) cards.push({c:'#7c3aed', v: fmt(CF.overall.pricierSelling), t: 'منتجات تبيع ونحن أغلى من أرخص منافس', e: `من ${fmt(CF.overall.withComp)} منتجاً له سعر عند المنافسين`, a: 'مراجعة الأسعار', go: ['comp','cfPanel']});
+  if(ATTN_CNL && ATTN_CNL.count){ const top = ATTN_REASONS && ATTN_REASONS.reasons && ATTN_REASONS.reasons[0];
+    cards.push({c:'#9f1239', v: `${ATTN_CNL.rate.toFixed(1)}%`, t: `نسبة الإلغاء (${fmt(ATTN_CNL.count)} طلباً)`, e: top ? `أكثر سبب: ${top.reason} (${top.pct.toFixed(0)}%)` : 'أسباب الإلغاء تُحلَّل في الخلفية', a: 'الإلغاء وأسبابه', go: ['ops','cnlPanel']}); }
+  el.innerHTML = cards.length ? cards.map((x,i) => `<button type="button" class="attn-card" data-i="${i}" style="--c:${x.c}"><b>${esc(x.v)}</b><span>${esc(x.t)}</span><em>${esc(x.e)}</em><i>${esc(x.a)} ←</i></button>`).join('') : '<div class="empty">لا يوجد ما يستدعي الانتباه الآن</div>';
+  el.querySelectorAll('.attn-card').forEach(b => b.addEventListener('click', () => { const x = cards[+b.dataset.i]; if(x.m==='soon'){ lostMode = 'soon'; document.querySelectorAll('#lostMode button').forEach(y => y.classList.toggle('on', y.dataset.m==='soon')); renderLost(); } goTo(x.go[0], x.go[1]); }));
+}
+
 /* ============ المقارنة الشاملة من ملف المنافسين ============ */
 let CF = null, cfRows = [], cfPage = 1, cfMode = '', cfSeq = 0;
 const cfQuery = (page, size=100) => `/api/comp-file?comp=${encodeURIComponent($('#cfComp').value)}&mode=${cfMode}&sort=${$('#cfSort').value}&q=${encodeURIComponent(($('#cfSearch').value||'').trim())}&page=${page}&size=${size}`;
@@ -1165,7 +1184,7 @@ async function loadCF(append){
   try{ d = LIVE ? await api(cfQuery(append ? cfPage+1 : 1), {cache:'no-store'}) : demoCF(); }catch(e){ d = null; }
   if(seq !== cfSeq) return;
   if(append && d && !d.empty){ cfPage = d.page; cfRows = cfRows.concat(d.rows); } else { cfPage = 1; cfRows = d && d.rows || []; }
-  CF = d; renderCF();
+  CF = d; renderCF(); renderAttn();
 }
 function renderCF(){
   if(!$('#cfPanel')) return;
@@ -1252,6 +1271,7 @@ async function loadLost(){
   renderLost();
 }
 function renderLost(){
+  renderAttn();
   if(!$('#lostPanel')) return;
   const L = LOST;
   if(!L){ $('#lostKpis').innerHTML = ''; $('#lostRows').innerHTML = '<tr><td class="empty">تعذّر التحميل</td></tr>'; return; }
@@ -1541,21 +1561,22 @@ $('#buyExport').addEventListener('click', () => {
 });
 
 /* ============ تبويبات اللوحة ============ */
-const TABS = ['overview','products','comp','sales','cancel','ops','care','buy','ai','cx'];
+const TABS = ['overview','sales','ops','comp','care','buy'];
+const OLD_TABS = {products:'sales', cancel:'ops', ai:'care', cx:'buy'};   // روابط قديمة محفوظة
 function setTab(t, keep){
+  if(OLD_TABS[t]) t = OLD_TABS[t];
   if(!TABS.includes(t)) t = 'overview';
   document.body.dataset.tab = t;
   document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.t===t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if(!keep){ try{ localStorage.setItem('tab', t); }catch(e){} history.replaceState(null, '', location.search + '#' + t); }
   if(t==='comp') setTimeout(() => { loadComp(); jobCheck(); if(!CF) loadCF(false); }, 0);
   if(t==='buy') setTimeout(() => loadBuy(true), 0);   // كل فتح للتبويب يجلب من الخادم (الخادم يحتفظ بالرد دقيقة فقط)
-  if(t==='ai') setTimeout(() => loadAi(true), 0);
-  if(t==='care') setTimeout(() => { const v = state.view; if(v) loadCare(v.from, v.to); }, 0);
+  if(t==='care') setTimeout(() => { const v = state.view; if(v) loadCare(v.from, v.to); loadAi(true); }, 0);
   requestAnimationFrame(() => { if(window.Chart) Object.values(Chart.instances).forEach(c => { try{ c.resize(); }catch(e){} }); });
 }
 document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.t); window.scrollTo({top:0}); }));
 // تبويب بلا أي قسم ظاهر (مثل المخزون/الشحن/الكوبونات عند تعطيلها) يُخفى، ويرجع العرض لـ«نظرة عامة» إن كان مفتوحاً
-const tabHasContent = t => (t==='cx' && !window.cxTried) || [...document.querySelectorAll(`[data-tab="${t}"]`)].some(e => e!==document.body && !e.hidden && e.style.display!=='none');
+const tabHasContent = t => [...document.querySelectorAll(`[data-tab="${t}"]`)].some(e => e!==document.body && !e.hidden && e.style.display!=='none');
 let tabsRaf = 0;
 function refreshTabs(){
   tabsRaf = 0;
@@ -1564,7 +1585,7 @@ function refreshTabs(){
 }
 new MutationObserver(() => { if(!tabsRaf) tabsRaf = requestAnimationFrame(refreshTabs); }).observe(document.body, {subtree:true, attributes:true, attributeFilter:['hidden','style'], childList:true});
 setTimeout(refreshTabs, 0);
-(function(){ let t = location.hash.slice(1); if(!TABS.includes(t)){ try{ t = localStorage.getItem('tab') || ''; }catch(e){ t = ''; } } setTab(t, true); })();
+(function(){ let t = location.hash.slice(1); if(OLD_TABS[t]) t = OLD_TABS[t]; if(!TABS.includes(t)){ try{ t = localStorage.getItem('tab') || ''; }catch(e){ t = ''; } } setTab(t, true); })();
 
 /* ============ متوسط الشهور ============ */
 /* ============ مقارنة شهرية بين سنتين ============ */
@@ -1774,6 +1795,7 @@ async function loadCancelReasons(from, to){
   let d = null;
   try{ d = LIVE ? await api(`/api/cancel-reasons?from=${ymd(from)}&to=${ymd(to)}`, {cache:'no-store'}) : demoCancelReasons(); }catch(e){ d = null; }
   if(seq !== cnlRsnSeq) return;
+  ATTN_REASONS = d; renderAttn();
   const el = $('#cnlReasons'), note = $('#cnlReasonNote');
   if(!d){ el.innerHTML = '<li class="empty">تعذّر تحميل الأسباب</li>'; note.textContent = ''; return; }
   const max = d.reasons.length ? d.reasons[0].n : 1;
@@ -1932,6 +1954,7 @@ async function update(){
   loadCustomerStats(from, to, cur);   // أرقام مجمّعة بلا أسماء: مسموحة أيضاً في رابط المشاركة
   renderTime(cur);
   renderCancel(cur, from, to);
+  ATTN_SALES = {cur: cur.revenue || 0, prev: (prev && prev.revenue) || 0}; ATTN_CNL = cur.lostDetail && cur.lostDetail.canceled ? {count: cur.lostDetail.canceled.count, rate: cur.lostDetail.canceled.rate} : null; renderAttn();
   state.view = {from, to, cur, prev};
   renderCampaigns(cur);
   stamp();
@@ -2081,7 +2104,7 @@ async function loadShipments(){
 function stamp(){
   $('#lastUpdated').textContent = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + (LIVE ? '' : ' (بيانات تجريبية)');
 }
-async function refreshNow(){ const t = document.body.dataset.tab; await Promise.all([update(), loadInventory(), loadLost(), loadCoupons(), loadShipments(), t==='buy' ? loadBuy(true) : t==='ai' ? loadAi(true) : t==='comp' ? loadComp(true) : 0]); }
+async function refreshNow(){ const t = document.body.dataset.tab; await Promise.all([update(), loadInventory(), loadLost(), loadCoupons(), loadShipments(), t==='buy' ? loadBuy(true) : t==='care' ? loadAi(true) : t==='comp' ? loadComp(true) : 0]); }
 let autoTimer = null;
 function scheduleAuto(){
   clearInterval(autoTimer);
@@ -2484,11 +2507,11 @@ async function boot(){
     ['shpPanel'].forEach(id => { const el = document.getElementById(id); if(el) el.hidden = true; });
     const ob = document.getElementById('orders'); const op = ob && ob.closest('.card'); if(op) op.hidden = true;
     const ex = document.getElementById('export'); if(ex) ex.hidden = true;
-    setPreset('month'); loadInventory(); loadLost(); scheduleAuto(); return;
+    setPreset('month'); loadInventory(); loadLost(); loadCF(false); scheduleAuto(); return;
   }
   const sb = document.getElementById('shareBtn'); if(sb && LIVE) sb.hidden = false;
   setPreset('month');
-  loadInventory(); loadLost();
+  loadInventory(); loadLost(); loadCF(false);
   loadCoupons();
   loadShipments();
   scheduleAuto();
