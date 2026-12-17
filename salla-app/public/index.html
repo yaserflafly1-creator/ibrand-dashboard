@@ -530,6 +530,14 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
     <p class="period-note" id="bskInsight" style="margin:12px 0 0"></p>
   </section>
 
+  <section data-tab="ops" class="card panel sec" id="lostPanel">
+    <div class="panel-h"><div><h2>المبيعات الضائعة بسبب النفاد</h2><p id="lostSub">الأصناف الرائجة النافدة الآن وما تخسرونه يومياً بسببها (تقدير)</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="lostMode" role="group" aria-label="القائمة"><button type="button" data-m="out" class="on">نافدة الآن</button><button type="button" data-m="soon">ستنفد خلال أسبوع</button></div><button class="btn" id="lostXls" type="button">تنزيل Excel</button></div></div>
+    <div class="mini-kpis" id="lostKpis" style="grid-template-columns:repeat(4,1fr)"></div>
+    <div class="tbl-wrap"><table><thead id="lostHead"></thead><tbody id="lostRows"></tbody></table></div>
+    <p class="period-note" id="lostNote" style="margin:10px 0 0"></p>
+  </section>
+
   <section data-tab="ops" class="card panel sec" id="invPanel">
     <div class="panel-h">
       <div><h2>المخزون</h2><p id="invCount">جارٍ التحميل…</p></div>
@@ -1126,6 +1134,40 @@ document.addEventListener('click', async e => {
     document.body.appendChild(a); a.click(); a.remove();
   }catch(err){ toast('تعذّر تجهيز القائمة'); }
   finally{ btn.disabled = false; btn.textContent = old; }
+});
+
+/* ============ المبيعات الضائعة بسبب النفاد ============ */
+let LOST = null, lostMode = 'out';
+function demoLost(){ return {inventoryReady:true, outCount:3, lostPerDay:1240, lostSoFar:21800, soonCount:2,
+  items:[{name:'بيبي جوي مقاس (5) صندوق جامبو 80 حفاضة', sku:'6281008298482', rate:9.5, price:87, lostPerDay:827, daysOut:12, lastSale:'', lostSoFar:9924},{name:'سيميلاك جولد حليب (3) 1600 جم', sku:'5391523057417', rate:2.1, price:163, lostPerDay:342, daysOut:30, lostSoFar:10260},{name:'نان حليب (2) 800 جم', sku:'8445290994455', rate:0.8, price:89, lostPerDay:71, daysOut:23, lostSoFar:1633}],
+  soon:[{name:'بامبيني مياه أطفال 2 لتر', sku:'6281100091295', qty:6, rate:3.2, cover:1.9, lostPerDay:58},{name:'إس-26 حليب اطفال جولد (3) 1800 جم', sku:'6294017107508', qty:20, rate:4, cover:5, lostPerDay:760}]}; }
+async function loadLost(){
+  try{ LOST = LIVE ? await api('/api/lost-sales', {cache:'no-store'}) : demoLost(); }catch(e){ LOST = null; }
+  renderLost();
+}
+function renderLost(){
+  if(!$('#lostPanel')) return;
+  const L = LOST;
+  if(!L){ $('#lostKpis').innerHTML = ''; $('#lostRows').innerHTML = '<tr><td class="empty">تعذّر التحميل</td></tr>'; return; }
+  $('#lostKpis').innerHTML = [[fmt(L.outCount), 'صنف رائج نافد الآن'], [money(L.lostPerDay)+' '+CURRENCY, 'خسارة يومية مقدّرة'], [money(L.lostSoFar)+' '+CURRENCY, 'الخسارة منذ نفادها (تقدير)'], [fmt(L.soonCount), 'صنف سينفد خلال أسبوع']]
+    .map(([v,l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
+  if(lostMode==='out'){
+    $('#lostHead').innerHTML = '<tr><th>الصنف</th><th class="mh">الباركود</th><th>يبيع يومياً</th><th>خسارة يومية</th><th>نافد منذ</th><th class="mh">الخسارة المقدّرة</th></tr>';
+    $('#lostRows').innerHTML = L.items.length ? L.items.map(x => `<tr><td dir="auto">${esc(x.name)}</td><td class="mh">${esc(x.sku||'—')}</td><td>${x.rate} قطعة</td><td><b style="color:#dc2626">${money(x.lostPerDay)} ${CURRENCY}</b></td><td>${x.daysOut ? fmt(x.daysOut)+' يوم' : 'اليوم'}</td><td class="mh">${money(x.lostSoFar)} ${CURRENCY}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">لا توجد أصناف رائجة نافدة الآن 👌</td></tr>';
+  } else {
+    $('#lostHead').innerHTML = '<tr><th>الصنف</th><th class="mh">الباركود</th><th>المتبقي</th><th>يبيع يومياً</th><th>ينفد خلال</th><th class="mh">قيمة بيعه اليومي</th></tr>';
+    $('#lostRows').innerHTML = L.soon.length ? L.soon.map(x => `<tr><td dir="auto">${esc(x.name)}</td><td class="mh">${esc(x.sku||'—')}</td><td>${fmt(x.qty)}</td><td>${x.rate} قطعة</td><td><b style="color:#d97706">${x.cover} يوم</b></td><td class="mh">${money(x.lostPerDay)} ${CURRENCY}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">لا أصناف رائجة ستنفد خلال أسبوع</td></tr>';
+  }
+  $('#lostNote').textContent = (L.inventoryReady ? '' : 'المخزون لم يكتمل تحميله بعد، فالقائمة قد تكون ناقصة · ') + 'التقدير: معدل بيع الصنف في آخر 30 يوماً كان يبيع فيها × سعره، و«نافد منذ» من آخر يوم بيع. يشمل الأصناف التي تبيع قطعة كل 5 أيام فأكثر، ويعدّ حتى 90 يوماً من النفاد كحد أقصى.';
+}
+document.querySelectorAll('#lostMode button').forEach(b => b.addEventListener('click', () => { lostMode = b.dataset.m; document.querySelectorAll('#lostMode button').forEach(x => x.classList.toggle('on', x===b)); renderLost(); }));
+$('#lostXls').addEventListener('click', () => {
+  if(!LOST) return;
+  const cell = v => { let t = String(v ?? ''); if(/^[=+@\t\r]/.test(t) || /^-(?![\d.]+$)/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const rows = lostMode==='out' ? [['الصنف','الباركود','يبيع يومياً (قطعة)','سعر القطعة','خسارة يومية مقدرة','نافد منذ (يوم)','آخر بيع','الخسارة المقدرة منذ النفاد'], ...LOST.items.map(x => [x.name, x.sku, x.rate, x.price, x.lostPerDay, x.daysOut, x.lastSale, x.lostSoFar])]
+    : [['الصنف','الباركود','المتبقي','يبيع يومياً (قطعة)','ينفد خلال (يوم)','قيمة بيعه اليومي'], ...LOST.soon.map(x => [x.name, x.sku, x.qty, x.rate, x.cover, x.lostPerDay])];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = (lostMode==='out' ? 'lost-sales-' : 'running-out-') + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
 });
 
 /* ============ المساعد الذكي · تقرير الإدارة (من خدمة ibrand-search عبر الخادم؛ السر لا يصل المتصفح؛ بلا نصوص محادثات) ============ */
@@ -1933,7 +1975,7 @@ async function loadShipments(){
 function stamp(){
   $('#lastUpdated').textContent = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + (LIVE ? '' : ' (بيانات تجريبية)');
 }
-async function refreshNow(){ const t = document.body.dataset.tab; await Promise.all([update(), loadInventory(), loadCoupons(), loadShipments(), t==='buy' ? loadBuy(true) : t==='ai' ? loadAi(true) : t==='comp' ? loadComp(true) : 0]); }
+async function refreshNow(){ const t = document.body.dataset.tab; await Promise.all([update(), loadInventory(), loadLost(), loadCoupons(), loadShipments(), t==='buy' ? loadBuy(true) : t==='ai' ? loadAi(true) : t==='comp' ? loadComp(true) : 0]); }
 let autoTimer = null;
 function scheduleAuto(){
   clearInterval(autoTimer);
@@ -2336,11 +2378,11 @@ async function boot(){
     ['shpPanel'].forEach(id => { const el = document.getElementById(id); if(el) el.hidden = true; });
     const ob = document.getElementById('orders'); const op = ob && ob.closest('.card'); if(op) op.hidden = true;
     const ex = document.getElementById('export'); if(ex) ex.hidden = true;
-    setPreset('month'); loadInventory(); scheduleAuto(); return;
+    setPreset('month'); loadInventory(); loadLost(); scheduleAuto(); return;
   }
   const sb = document.getElementById('shareBtn'); if(sb && LIVE) sb.hidden = false;
   setPreset('month');
-  loadInventory();
+  loadInventory(); loadLost();
   loadCoupons();
   loadShipments();
   scheduleAuto();

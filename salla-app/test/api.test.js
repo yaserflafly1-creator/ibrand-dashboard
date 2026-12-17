@@ -571,3 +571,15 @@ test('cancel-reasons: grouped reasons for a period; raw notes (masked) for the S
   assert.equal(sj.reasons.length, 2); assert.deepEqual(sj.notes, []);
   assert.equal((await worker.fetch(new Request('https://x.test/api/cancel-reasons?from=2026-11-01&to=2026-11-30'), env)).status, 401);
 });
+
+test('lost-sales: out-of-stock best sellers from daily rows + current inventory; readable by share links; auth enforced', async () => {
+  const env = mkEnv(); mockFetch(good); await ensureSchema(env.DB);
+  const today = riyadhDay(Date.now());
+  for (let i = 20; i >= 5; i--) await seedDay(env, new Date(Date.parse(today + 'T00:00:00Z') - i * 864e5).toISOString().slice(0, 10), [{ t: 50, items: [{ name: 'حفاضات', quantity: 2 }] }]);
+  await env.DB.prepare('INSERT INTO inventory (merchant, id, gen, data) VALUES (?, ?, ?, ?)').bind('346539387', '1:0', 1, JSON.stringify({ name: 'حفاضات', qty: 0, sku: '628' })).run();
+  const j = await (await get(env, '/api/lost-sales')).json();
+  assert.equal(j.outCount, 1); assert.equal(j.items[0].name, 'حفاضات'); assert.equal(j.items[0].sku, '628'); assert.equal(j.items[0].daysOut, 5); assert.ok(j.items[0].lostPerDay > 0);
+  const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
+  assert.equal((await worker.fetch(new Request('https://x.test/api/lost-sales', { headers: { authorization: 'Share ' + c.id } }), env)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://x.test/api/lost-sales'), env)).status, 401);
+});

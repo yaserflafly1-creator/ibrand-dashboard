@@ -6,6 +6,7 @@ import { compList, compUpsert, compDelete, compIgnore, compVerify, compOne, comp
 import { toCsv, periodRange, buildReport, REPORTS } from './export.js';
 import { cancelWork } from './cancel.js';
 import { couponWork } from './coupons.js';
+import { lostSales } from './lost.js';
 import { syncMerchant, priceMap, priceLines, catalogBlob, addDays, riyadhDay, CAMPAIGN_DAYS_DEFAULT } from './sync.js';
 
 /* ذاكرة مؤقتة داخل الـ isolate: تخفف النداءات المتكررة دون استهلاك عمليات كتابة KV */
@@ -632,6 +633,20 @@ async function handleInventory(req, env) {
   return json({ items: await readInventory(env.DB, ctx.merchant), complete: !!state.invDoneOnce, updatedAt: state.invUpdatedAt || 0 });
 }
 
+/* ---------- /api/lost-sales: الأصناف النافدة الأكثر مبيعاً وخسارتها اليومية المقدّرة + ما سينفد خلال أسبوع ---------- */
+async function handleLostSales(req, env) {
+  const ctx = await dataContext(req, env);
+  if (ctx.res) return ctx.res;
+  await ensureSchema(env.DB);
+  const today = riyadhDay(Date.now());
+  const text = await memo(`lost:${ctx.merchant}:${today}`, 600e3, async () => {
+    const state = await getMeta(env.DB, ctx.merchant, 'state', {});
+    const rows = await rangeRows(env.DB, ctx.merchant, addDays(today, -119), today), inv = await readInventory(env.DB, ctx.merchant);
+    return JSON.stringify({ today, inventoryReady: !!state.invDoneOnce && inv.length > 0, inventoryAt: state.invUpdatedAt || 0, ...lostSales(rows, inv, today) });
+  });
+  return new Response(text, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
 /* ---------- /api/shipments: آخر 7 أيام دائماً (حجم الشحنات كحجم الطلبات) ---------- */
 const SHIPMENT_DAYS = 7, SHIPMENT_MAX_PAGES = 40;
 async function handleShipments(req, env) {
@@ -926,6 +941,7 @@ export default {
       if (pathname === '/api/basket' && req.method === 'GET') return await handleBasket(req, env);
       if (pathname === '/api/recent' && req.method === 'GET') return await handleRecent(req, env);
       if (pathname === '/api/inventory' && req.method === 'GET') return await handleInventory(req, env);
+      if (pathname === '/api/lost-sales' && req.method === 'GET') return await handleLostSales(req, env);
       if (pathname === '/api/coupons' && req.method === 'GET') return await handleCoupons(req, env);
       if (pathname === '/api/shipments' && req.method === 'GET') return await handleShipments(req, env);
       if (pathname === '/api/customers' && req.method === 'GET') return await handleCustomers(req, env);
