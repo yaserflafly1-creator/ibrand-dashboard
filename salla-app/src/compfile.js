@@ -35,12 +35,12 @@ export function compFileView(rows, comps, sales, { q = '', comp = '', mode = '',
     return { ...r, minPrice: minP, cheapest: minC, nComp: n, ref, diffPct: r.our && ref ? r1((r.our / ref - 1) * 100) : null, sold30: sales.get(normText(r.name)) || 0 };
   });
   const overall = { products: rows.length, withComp: enriched.filter((r) => r.nComp).length, weCheapest: enriched.filter((r) => r.nComp && r.our && r.our <= r.minPrice * 1.02).length, wePricier: enriched.filter((r) => r.nComp && r.our && r.our > r.minPrice * 1.02).length,
-    pricierSelling: enriched.filter((r) => r.nComp && r.our && r.our > r.minPrice * 1.02 && r.sold30 > 0).length };
+    pricierSelling: enriched.filter((r) => r.nComp && r.our && r.our > r.minPrice * 1.02 && r.sold30 > 0).length, live: rows.filter((r) => r.live).length };
   const qq = normText(q);
   let list = enriched.filter((r) => (ci < 0 || r.prices[ci]) && r.nComp && (!qq || normText(`${r.name} ${r.nameEn} ${r.brand} ${r.barcode}`).includes(qq))
     && (!mode || (mode === 'exp' ? r.diffPct > 2 : mode === 'chp' ? r.diffPct < -2 : true)));
   const by = { sales: (a, b) => b.sold30 - a.sold30 || (b.diffPct ?? -1e9) - (a.diffPct ?? -1e9), diff: (a, b) => (b.diffPct ?? -1e9) - (a.diffPct ?? -1e9), cheap: (a, b) => (a.diffPct ?? 1e9) - (b.diffPct ?? 1e9), name: (a, b) => a.name.localeCompare(b.name, 'ar') };
   list.sort(by[sort] || by.sales);
   const total = list.length, pg = Math.max(1, Math.floor(page) || 1), sz = Math.min(500, Math.max(10, Math.floor(size) || 100));
-  return { summary, overall, total, page: pg, size: sz, rows: list.slice((pg - 1) * sz, pg * sz).map((r) => ({ barcode: r.barcode, code: r.code, name: r.name, brand: r.brand, our: r.our, prices: r.prices, minPrice: r.minPrice, cheapest: r.cheapest, diffPct: r.diffPct, sold30: r.sold30 })) };
+  return { summary, overall, total, page: pg, size: sz, rows: list.slice((pg - 1) * sz, pg * sz).map((r) => ({ barcode: r.barcode, code: r.code, name: r.name, brand: r.brand, our: r.our, live: !!r.live, fileOur: r.fileOur ?? null, prices: r.prices, minPrice: r.minPrice, cheapest: r.cheapest, diffPct: r.diffPct, sold30: r.sold30 })) };
 }

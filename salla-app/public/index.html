@@ -1173,10 +1173,10 @@ function renderCF(){
   const D = CF;
   if(!D || D.empty){
     ['#cfKpis','#cfSummary'].forEach(i => { $(i).innerHTML = ''; });
-    $('#cfRows').innerHTML = `<tr><td colspan="6" class="empty">${D && D.empty ? (SHARE ? 'لم يُستورد ملف مقارنة بعد' : 'لم يُستورد ملف بعد: اضغط «استيراد ملف المقارنة» واختر ملف Excel أو CSV') : 'تعذّر التحميل'}</td></tr>`;
+    $('#cfRows').innerHTML = `<tr><td colspan="6" class="empty">${D && D.empty ? (SHARE ? 'لم يُستورد ملف مقارنة بعد. الاستيراد من داخل سلة فقط (صاحب المتجر)' : 'لم يُستورد ملف بعد: اضغط «استيراد ملف المقارنة» واختر ملف Excel أو CSV') : 'تعذّر التحميل'}</td></tr>`;
     $('#cfMore').hidden = true; $('#cfCount').textContent = ''; return;
   }
-  $('#cfSub').textContent = `ملف: ${D.meta.file || '—'} · بتاريخ ${D.meta.date || '—'} · ${fmt(D.meta.count)} صنفاً · أسعار المنافسين من الملف (لقطة)، ومبيعاتنا من اللوحة`;
+  $('#cfSub').textContent = `ملف: ${D.meta.file || '—'} · بتاريخ ${D.meta.date || '—'} · ${fmt(D.meta.count)} صنفاً · أسعار المنافسين من الملف (لقطة)، وسعرنا من سلة مباشرة لـ ${fmt(D.overall.live||0)} صنفاً، ومبيعاتنا من اللوحة`;
   const O = D.overall;
   $('#cfKpis').innerHTML = [[fmt(O.withComp), 'صنف له سعر عند منافس'], [fmt(O.weCheapest), 'نحن الأرخص أو مثل الأرخص'], [fmt(O.wePricier), 'نحن أغلى من أرخص منافس'], [fmt(O.pricierSelling), 'أغلى ويبيع عندنا (أولوية التسعير)']]
     .map(([v,l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
@@ -1187,7 +1187,7 @@ function renderCF(){
   $('#cfRefH').textContent = ci >= 0 ? 'سعر ' + sel.value : 'أرخص منافس';
   $('#cfCount').textContent = `المعروض ${fmt(cfRows.length)} من ${fmt(D.total)}`;
   $('#cfRows').innerHTML = cfRows.length ? cfRows.map(x => { const ref = ci >= 0 ? x.prices[ci] : x.minPrice, d = x.diffPct;
-    return `<tr><td dir="auto">${esc(x.name)}${x.brand ? `<br><small style="color:var(--muted)">${esc(x.brand)}</small>` : ''}</td><td class="mh">${esc(x.barcode)}</td><td>${x.our==null?'—':money(x.our)}</td><td>${ref==null?'—':money(ref)}${ci<0 && x.cheapest ? `<br><small style="color:var(--muted)">${esc(x.cheapest)}</small>` : ''}</td><td>${d==null?'—':`<b style="color:${d>2?'#dc2626':d<-2?'#16a34a':'inherit'}">${d>0?'▲ +':d<0?'▼ ':''}${d.toFixed(1)}%</b>`}</td><td class="mh">${x.sold30 ? fmt(x.sold30) : '—'}</td></tr>`; }).join('') : '<tr><td colspan="6" class="empty">لا توجد نتائج بهذه الفلاتر</td></tr>';
+    return `<tr><td dir="auto">${esc(x.name)}${x.brand ? `<br><small style="color:var(--muted)">${esc(x.brand)}</small>` : ''}</td><td class="mh">${esc(x.barcode)}</td><td>${x.our==null?'—':money(x.our)}${x.live===false ? '<br><small style="color:var(--muted)">من الملف</small>' : (x.fileOur!=null && Math.abs(x.fileOur-x.our)>=0.5 ? `<br><small style="color:var(--muted)">كان ${money(x.fileOur)}</small>` : '')}</td><td>${ref==null?'—':money(ref)}${ci<0 && x.cheapest ? `<br><small style="color:var(--muted)">${esc(x.cheapest)}</small>` : ''}</td><td>${d==null?'—':`<b style="color:${d>2?'#dc2626':d<-2?'#16a34a':'inherit'}">${d>0?'▲ +':d<0?'▼ ':''}${d.toFixed(1)}%</b>`}</td><td class="mh">${x.sold30 ? fmt(x.sold30) : '—'}</td></tr>`; }).join('') : '<tr><td colspan="6" class="empty">لا توجد نتائج بهذه الفلاتر</td></tr>';
   $('#cfMore').hidden = cfRows.length >= D.total;
   $('#cfNote').textContent = 'الفرق = سعرنا مقارنةً بسعر المنافس المختار أو بأرخص منافس (موجب = نحن أغلى). «نفس السعر تقريباً» = فرق 2% أو أقل. لتحديث الأرقام استورد ملفاً أحدث، فيستبدل القديم.';
 }

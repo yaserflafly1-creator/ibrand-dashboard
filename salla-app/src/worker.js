@@ -675,7 +675,13 @@ async function handleCompFile(req, env) {
   if (!c || c.at !== meta.at || c.exp < Date.now()) {   // الصفوف ومبيعات آخر 30 يوماً في ذاكرة الـ isolate (تتجدد عند استيراد جديد أو كل 10 دقائق)
     const today = riyadhDay(Date.now()), sales = new Map();
     for (const d of await rangeRows(env.DB, ctx.merchant, addDays(today, -29), today)) for (const [n, v] of Object.entries(d.prod || {})) { const k = normText(n); sales.set(k, (sales.get(k) || 0) + (Number(v[0]) || 0)); }
-    c = { at: meta.at, exp: Date.now() + 600e3, rows: await readCompFile(env.DB, ctx.merchant), sales };
+    // «سعرنا» مباشرة من كتالوج سلة (يتحدث كل ساعتين) بالاسم، ثم بكود المنتج؛ وإلا سعر الملف
+    const vat = 1 + (Number(env.VAT_RATE) || 15) / 100, live = new Map();
+    for (const r of await catalogBlob(env.TOKENS, env.DB, ctx.merchant)) live.set(normText(r.name), r.taxable !== 0 ? Math.round(r.price * vat * 100) / 100 : r.price);
+    let byId = new Map();
+    try { for (const [k, v] of await productCodes(env, ctx.merchant)) if (v.id && live.has(k)) byId.set(String(v.id), live.get(k)); } catch (e) { /* الكود اختياري */ }
+    const rows = (await readCompFile(env.DB, ctx.merchant)).map((r) => { const p = live.get(normText(r.name)) ?? byId.get(String(r.code)); return { ...r, fileOur: r.our, our: p ?? r.our, live: p != null }; });
+    c = { at: meta.at, exp: Date.now() + 600e3, rows, sales };
     if (compFileCache.size > 20) compFileCache.clear();
     compFileCache.set(ctx.merchant, c);
   }

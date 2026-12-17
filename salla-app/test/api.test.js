@@ -585,9 +585,10 @@ test('lost-sales: out-of-stock best sellers from daily rows + current inventory;
 });
 
 test('comp-file: chunked import of a competitors comparison file (token only), per-competitor summary, filters, our sales join; share reads it', async () => {
-  const env = mkEnv(); mockFetch(good); await ensureSchema(env.DB);
+  const env = mkEnv(); mockFetch(good, { '/products': () => ok([], { totalPages: 1 }) }); await ensureSchema(env.DB);
   const today = riyadhDay(Date.now());
   await seedDay(env, today, [{ t: 100, items: [{ name: 'سيتافيل كريم مرطب 250 جم', quantity: 3 }] }]);
+  await env.DB.prepare('INSERT INTO catalog (merchant, name, price, img, cat, taxable) VALUES (?, ?, ?, ?, ?, ?)').bind('346539387', 'نيفيا افتر شيف بلسم 100 مل', 20, '', '', 1).run();   // سعرنا الحالي في سلة 20 + الضريبة = 23
   const post = (body, hdr = auth.headers) => worker.fetch(new Request('https://x.test/api/comp-file', { method: 'POST', body: JSON.stringify(body), headers: hdr }), env);
   const comps = ['Nahdi', 'Whites', 'Care Outlet'];
   // [barcode, code, nameAr, nameEn, brand, cat, our, Nahdi, Whites, Care Outlet]
@@ -603,7 +604,9 @@ test('comp-file: chunked import of a competitors comparison file (token only), p
   const nahdi = j.summary.find((x) => x.competitor === 'Nahdi');
   assert.equal(nahdi.shared, 3); assert.equal(nahdi.cheaper, 1); assert.equal(nahdi.pricier, 2);
   assert.equal(j.rows[0].name, 'سيتافيل كريم مرطب 250 جم'); assert.equal(j.rows[0].sold30, 3); assert.equal(j.rows[0].cheapest, 'Care Outlet');   // الأكثر مبيعاً أولاً
-  assert.equal(j.overall.wePricier, 2); assert.equal(j.overall.pricierSelling, 1);
+  assert.equal(j.overall.wePricier, 2); assert.equal(j.overall.pricierSelling, 1); assert.equal(j.overall.live, 1);
+  const niv = (await (await get(env, '/api/comp-file?q=nivea')).json()).rows[0];
+  assert.equal(niv.our, 23); assert.equal(niv.fileOur, 22.95); assert.equal(niv.live, true);
   const exp = await (await get(env, '/api/comp-file?comp=Nahdi&mode=chp')).json();
   assert.deepEqual(exp.rows.map((x) => x.barcode), ['4005808825233']);
   assert.equal((await (await get(env, '/api/comp-file?q=omega')).json()).total, 1);
