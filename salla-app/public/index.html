@@ -270,6 +270,8 @@ body[data-tab="care"] [data-tab]:not([data-tab="care"]){display:none!important}
 .ai-row .bar{grid-column:1/-1;height:5px;border-radius:99px;background:var(--border);overflow:hidden}.ai-row .bar i{display:block;height:100%;background:#ec4899}
 .ai-empty{color:var(--muted);font-size:.85rem;padding:6px 0}
 body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
+.csub-bar{display:flex;justify-content:center;margin:0 0 14px}.csub-bar .seg button{padding:9px 18px;font-weight:700}
+body[data-csub="file"] #compPanel,body[data-csub="track"] #cfPanel{display:none!important}
 /* كمل احتياجك */
 .cx-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
 .cx-boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
@@ -426,6 +428,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   </section>
 
 
+  <div data-tab="comp" class="csub-bar"><div class="seg" id="compSubTabs" role="tablist" aria-label="أقسام المنافسين"><button type="button" data-c="file" class="on">المقارنة الشاملة (الملف)</button><button type="button" data-c="track">متابعة المنافسين (روابطنا)</button></div></div>
   <section data-tab="comp" class="card panel sec" id="cfPanel">
     <div class="panel-h"><div><h2>المقارنة الشاملة (من ملف المنافسين)</h2><p id="cfSub">مقارنة بالباركود مع كل المنافسين من ملف تستورده</p></div>
       <div id="cfImportBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="cfFile" type="file" accept=".xlsx,.xls,.csv" hidden><button class="btn" id="cfPick" type="button" title="ملف Excel أو CSV فيه عمود الباركود وسعرنا وأعمدة «سعر المنافس»">استيراد ملف المقارنة</button><span id="cfState" class="period-note" style="margin:0"></span></div></div>
@@ -722,7 +725,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   <dialog id="shareDlg"><div class="dlg" id="shareDlgBody"></div></dialog>
   <dialog id="orderDlg"><div class="dlg" id="orderDlgBody"></div></dialog>
 
-  <footer>داخل سلة تُعرض بيانات متجرك الحقيقية وتُحدَّث تلقائياً؛ وخارجها (أو بـ ?demo) تُعرض بيانات تجريبية · الإصدار 2026-12-17b (المقارنة الشاملة تُحمَّل فوراً)</footer>
+  <footer>داخل سلة تُعرض بيانات متجرك الحقيقية وتُحدَّث تلقائياً؛ وخارجها (أو بـ ?demo) تُعرض بيانات تجريبية · الإصدار 2026-12-17c (تبويبتان للمنافسين)</footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -1152,9 +1155,16 @@ document.addEventListener('click', async e => {
   finally{ btn.disabled = false; btn.textContent = old; }
 });
 
+/* تبويبتا المنافسين: المقارنة الشاملة من الملف / متابعة المنافسين بالروابط */
+function setCompSub(c){ c = c === 'track' ? 'track' : 'file'; document.body.dataset.csub = c;
+  document.querySelectorAll('#compSubTabs button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+  try{ localStorage.setItem('csub', c); }catch(e){} }
+document.querySelectorAll('#compSubTabs button').forEach(b => b.addEventListener('click', () => setCompSub(b.dataset.c)));
+(function(){ let c = 'file'; try{ c = localStorage.getItem('csub') || 'file'; }catch(e){} setCompSub(c); })();
+
 /* ============ ما يحتاج انتباهكم (الملخص) ============ */
 let ATTN_CNL = null, ATTN_REASONS = null, ATTN_SALES = null;
-function goTo(tab, id){ setTab(tab); setTimeout(() => { const el = document.getElementById(id); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 80); }
+function goTo(tab, id){ if(id==='cfPanel') setCompSub('file'); if(id==='compPanel') setCompSub('track'); setTab(tab); setTimeout(() => { const el = document.getElementById(id); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 80); }
 function renderAttn(){
   const el = $('#attnCards'); if(!el) return;
   const cards = [];
