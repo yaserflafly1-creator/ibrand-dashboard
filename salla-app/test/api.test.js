@@ -613,6 +613,18 @@ test('comp-file: chunked import of a competitors comparison file (token only), p
   const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
   assert.equal((await worker.fetch(new Request('https://x.test/api/comp-file', { headers: { authorization: 'Share ' + c.id } }), env)).status, 200);
   assert.equal((await post({ reset: true, competitors: comps, rows: [] }, { authorization: 'Share ' + c.id })).status, 401);   // المشاركة لا ترفع
+  // مفتاح الاستيراد المؤقت: بدونه أو بمفتاح خاطئ أو قصير أو لتاجر غير مثبت = 401
+  const raw = (body, key) => worker.fetch(new Request('https://x.test/api/comp-file', { method: 'POST', body: JSON.stringify(body), headers: key ? { 'x-import-key': key } : {} }), env);
+  const body = { merchant: '346539387', reset: true, competitors: comps, rows: [] };
+  assert.equal((await raw(body, 'k'.repeat(40))).status, 401);
+  env.COMP_IMPORT_KEY = 'k'.repeat(40);
+  assert.equal((await raw(body, 'x'.repeat(40))).status, 401);
+  assert.equal((await raw({ ...body, merchant: '999' }, 'k'.repeat(40))).status, 401);
+  assert.equal((await raw(body)).status, 401);
+  env.COMP_IMPORT_KEY = 'short'; assert.equal((await raw(body, 'short')).status, 401);
+  env.COMP_IMPORT_KEY = 'k'.repeat(40);
+  assert.equal((await raw({ ...body, rows: [['3499320005678', '1', 'سيتافيل', '', '', '', 50, 60, 1, 1]] }, 'k'.repeat(40))).status, 200);
+  delete env.COMP_IMPORT_KEY;
   // استيراد جديد يستبدل القديم
   await post({ reset: true, date: 'new', competitors: ['Nahdi'], rows: [['3499320005678', '1', 'سيتافيل', '', '', '', 50, 60]] });
   assert.equal((await (await get(env, '/api/comp-file')).json()).meta.count, 1);

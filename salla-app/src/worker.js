@@ -653,9 +653,15 @@ const compFileCache = new Map();
 async function handleCompFile(req, env) {
   await ensureSchema(env.DB);
   if (req.method === 'POST') {
-    const merchant = await merchantFromEmbeddedToken(req, env);
-    if (!merchant) return json({ error: 'unauthorized' }, 401);
+    let merchant = await merchantFromEmbeddedToken(req, env);
     const b = await req.json().catch(() => ({}));
+    // استيراد لمرة واحدة بمفتاح سري مؤقت (COMP_IMPORT_KEY ≥ 32 حرفاً يُضاف في Cloudflare ثم يُحذف) — لا يعمل بدون المفتاح
+    const ik = req.headers.get('x-import-key') || '';
+    if (!merchant && env.COMP_IMPORT_KEY && String(env.COMP_IMPORT_KEY).length >= 32 && ik && safeEqual(ik, env.COMP_IMPORT_KEY)) {
+      const m = String(b.merchant || '').replace(/\D/g, '');
+      if (m && await loadTokens(env, m)) merchant = m;
+    }
+    if (!merchant) return json({ error: 'unauthorized' }, 401);
     const comps = (Array.isArray(b.competitors) ? b.competitors : []).map((c) => String(c).replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean).slice(0, 20);
     let meta = await getMeta(env.DB, merchant, 'comp_file', null);
     if (b.reset) { await clearCompFile(env.DB, merchant); meta = { date: String(b.date || '').slice(0, 40), file: String(b.file || '').slice(0, 120), competitors: comps, count: 0, at: Date.now() }; }
