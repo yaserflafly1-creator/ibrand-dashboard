@@ -500,7 +500,7 @@ test('SECURITY: share links are strictly read-only; token-only endpoints refuse 
   const call = (method, path, headers = sh, body) => worker.fetch(new Request('https://x.test' + path, { method, headers, body }), env);
   // 1) أي كتابة بأي طريقة وأي مسار برابط المشاركة: لا 2xx أبداً
   const paths = ['/api/summary', '/api/share', '/api/share?id=' + c.id, '/api/inventory', '/api/months', '/api/yoy', '/api/basket', '/api/care-orders', '/api/coupons', '/api/shipments', '/api/customers', '/api/recent', '/api/search-gaps', '/api/chat-stats', '/api/chat-management', '/api/export.csv?share=' + c.id,
-    '/api/competitors', '/api/competitors/job', '/api/competitors/job/step', '/api/competitors/clean', '/api/competitors/recheck', '/api/competitors/verify', '/api/competitors/ignore', '/api/competitors/check', '/api/competitors/suggest', '/api/competitors/add-one', '/api/competitors/from-url', '/api/competitors?id=1', '/webhook'];
+    '/api/comp-file', '/api/competitors', '/api/competitors/job', '/api/competitors/job/step', '/api/competitors/clean', '/api/competitors/recheck', '/api/competitors/verify', '/api/competitors/ignore', '/api/competitors/check', '/api/competitors/suggest', '/api/competitors/add-one', '/api/competitors/from-url', '/api/competitors?id=1', '/webhook'];
   for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) for (const p of paths) {
     const r = await call(m, p, sh, m === 'DELETE' ? undefined : '{}');
     assert.ok(r.status >= 400, `${m} ${p} with a share link returned ${r.status}`);
@@ -582,4 +582,35 @@ test('lost-sales: out-of-stock best sellers from daily rows + current inventory;
   const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
   assert.equal((await worker.fetch(new Request('https://x.test/api/lost-sales', { headers: { authorization: 'Share ' + c.id } }), env)).status, 200);
   assert.equal((await worker.fetch(new Request('https://x.test/api/lost-sales'), env)).status, 401);
+});
+
+test('comp-file: chunked import of a competitors comparison file (token only), per-competitor summary, filters, our sales join; share reads it', async () => {
+  const env = mkEnv(); mockFetch(good); await ensureSchema(env.DB);
+  const today = riyadhDay(Date.now());
+  await seedDay(env, today, [{ t: 100, items: [{ name: 'سيتافيل كريم مرطب 250 جم', quantity: 3 }] }]);
+  const post = (body, hdr = auth.headers) => worker.fetch(new Request('https://x.test/api/comp-file', { method: 'POST', body: JSON.stringify(body), headers: hdr }), env);
+  const comps = ['Nahdi', 'Whites', 'Care Outlet'];
+  // [barcode, code, nameAr, nameEn, brand, cat, our, Nahdi, Whites, Care Outlet]
+  const r1 = await (await post({ reset: true, date: '2026-12-16', file: 'iBrand_vs_Competitors.xlsx', competitors: comps, rows: [
+    ['3499320005678', '1327392641', 'سيتافيل كريم مرطب 250 جم', 'Cetaphil Moisturizing Cream 250 g', 'Cetaphil', 'PREMIUM BEAUTY', '104.95', '93.5', '100.43', '39.1'],
+    ['4005808825233', '2044216255', 'نيفيا افتر شيف بلسم 100 مل', 'Nivea After Shave', 'Nivea', 'EVERY DAY', 22.95, 31.34, 36.65, ''],
+    ['12', '1', 'باركود قصير يُرفض', '', '', '', 10, 10, 10, 10]] })).json();
+  assert.equal(r1.added, 2);
+  const r2 = await (await post({ rows: [['6285128015714', '42391345', 'جمجوم اوميجا 3', 'Jp Omega-3', 'Jp', 'NUTRA', 184, 80, null, null]] })).json();
+  assert.equal(r2.count, 3);
+  const j = await (await get(env, '/api/comp-file')).json();
+  assert.equal(j.meta.count, 3); assert.deepEqual(j.competitors, comps);
+  const nahdi = j.summary.find((x) => x.competitor === 'Nahdi');
+  assert.equal(nahdi.shared, 3); assert.equal(nahdi.cheaper, 1); assert.equal(nahdi.pricier, 2);
+  assert.equal(j.rows[0].name, 'سيتافيل كريم مرطب 250 جم'); assert.equal(j.rows[0].sold30, 3); assert.equal(j.rows[0].cheapest, 'Care Outlet');   // الأكثر مبيعاً أولاً
+  assert.equal(j.overall.wePricier, 2); assert.equal(j.overall.pricierSelling, 1);
+  const exp = await (await get(env, '/api/comp-file?comp=Nahdi&mode=chp')).json();
+  assert.deepEqual(exp.rows.map((x) => x.barcode), ['4005808825233']);
+  assert.equal((await (await get(env, '/api/comp-file?q=omega')).json()).total, 1);
+  const c = await (await worker.fetch(new Request('https://x.test/api/share', { method: 'POST', body: '{}', ...auth }), env)).json();
+  assert.equal((await worker.fetch(new Request('https://x.test/api/comp-file', { headers: { authorization: 'Share ' + c.id } }), env)).status, 200);
+  assert.equal((await post({ reset: true, competitors: comps, rows: [] }, { authorization: 'Share ' + c.id })).status, 401);   // المشاركة لا ترفع
+  // استيراد جديد يستبدل القديم
+  await post({ reset: true, date: 'new', competitors: ['Nahdi'], rows: [['3499320005678', '1', 'سيتافيل', '', '', '', 50, 60]] });
+  assert.equal((await (await get(env, '/api/comp-file')).json()).meta.count, 1);
 });

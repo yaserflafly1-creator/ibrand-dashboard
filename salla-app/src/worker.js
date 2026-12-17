@@ -1,12 +1,13 @@
 import { normalizeOrder, normalizeCoupon, normalizeShipment, mapStatus } from './salla.js';
 import { sumDays, seriesOf, categoryStats, sumBaskets } from './agg.js';
-import { ensureSchema, getMeta, setMeta, rangeRows, coverage, readInventory, campaignStats, customerStats, customerTotal, readCatalog, basketRows, monthlyStats, rangeTotals, upsertCanceled, pendingCancel, saveCancelReasons, cancelReasonStats } from './db.js';
+import { ensureSchema, getMeta, setMeta, rangeRows, coverage, readInventory, campaignStats, customerStats, customerTotal, readCatalog, basketRows, monthlyStats, rangeTotals, upsertCanceled, pendingCancel, saveCancelReasons, cancelReasonStats, clearCompFile, insertCompFile, readCompFile } from './db.js';
 import { suggestFor, SUGGEST_SITES, matchScore, normText, makeRivalIndex, rivalOf } from './suggest.js';
 import { compList, compUpsert, compDelete, compIgnore, compVerify, compOne, compDue, compSave, validCompetitorUrl, checkCompetitorUrl } from './comp.js';
 import { toCsv, periodRange, buildReport, REPORTS } from './export.js';
 import { cancelWork } from './cancel.js';
 import { couponWork } from './coupons.js';
 import { lostSales } from './lost.js';
+import { cleanRows, compFileView } from './compfile.js';
 import { syncMerchant, priceMap, priceLines, catalogBlob, addDays, riyadhDay, CAMPAIGN_DAYS_DEFAULT } from './sync.js';
 
 /* ذاكرة مؤقتة داخل الـ isolate: تخفف النداءات المتكررة دون استهلاك عمليات كتابة KV */
@@ -647,6 +648,42 @@ async function handleLostSales(req, env) {
   return new Response(text, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
 
+/* ---------- /api/comp-file: ملف مقارنة المنافسين المستورد (الرفع لتوكن سلة فقط؛ القراءة للمشاركة أيضاً) ---------- */
+const compFileCache = new Map();
+async function handleCompFile(req, env) {
+  await ensureSchema(env.DB);
+  if (req.method === 'POST') {
+    const merchant = await merchantFromEmbeddedToken(req, env);
+    if (!merchant) return json({ error: 'unauthorized' }, 401);
+    const b = await req.json().catch(() => ({}));
+    const comps = (Array.isArray(b.competitors) ? b.competitors : []).map((c) => String(c).replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean).slice(0, 20);
+    let meta = await getMeta(env.DB, merchant, 'comp_file', null);
+    if (b.reset) { await clearCompFile(env.DB, merchant); meta = { date: String(b.date || '').slice(0, 40), file: String(b.file || '').slice(0, 120), competitors: comps, count: 0, at: Date.now() }; }
+    if (!meta) return json({ error: 'start with reset' }, 400);
+    const rows = cleanRows(b.rows, meta.competitors.length);
+    if (rows.length) await insertCompFile(env.DB, merchant, rows);
+    meta.count += rows.length; meta.at = Date.now();
+    await setMeta(env.DB, merchant, 'comp_file', meta);
+    compFileCache.delete(merchant);
+    return json({ ok: true, added: rows.length, count: meta.count });
+  }
+  const ctx = await dataContext(req, env);
+  if (ctx.res) return ctx.res;
+  const meta = await getMeta(env.DB, ctx.merchant, 'comp_file', null);
+  if (!meta) return json({ empty: true });
+  let c = compFileCache.get(ctx.merchant);
+  if (!c || c.at !== meta.at || c.exp < Date.now()) {   // الصفوف ومبيعات آخر 30 يوماً في ذاكرة الـ isolate (تتجدد عند استيراد جديد أو كل 10 دقائق)
+    const today = riyadhDay(Date.now()), sales = new Map();
+    for (const d of await rangeRows(env.DB, ctx.merchant, addDays(today, -29), today)) for (const [n, v] of Object.entries(d.prod || {})) { const k = normText(n); sales.set(k, (sales.get(k) || 0) + (Number(v[0]) || 0)); }
+    c = { at: meta.at, exp: Date.now() + 600e3, rows: await readCompFile(env.DB, ctx.merchant), sales };
+    if (compFileCache.size > 20) compFileCache.clear();
+    compFileCache.set(ctx.merchant, c);
+  }
+  const q = new URL(req.url).searchParams;
+  return json({ meta: { date: meta.date, file: meta.file, count: meta.count, at: meta.at }, competitors: meta.competitors,
+    ...compFileView(c.rows, meta.competitors, c.sales, { q: q.get('q') || '', comp: q.get('comp') || '', mode: q.get('mode') || '', sort: q.get('sort') || 'sales', page: Number(q.get('page')) || 1, size: Number(q.get('size')) || 100 }) });
+}
+
 /* ---------- /api/shipments: آخر 7 أيام دائماً (حجم الشحنات كحجم الطلبات) ---------- */
 const SHIPMENT_DAYS = 7, SHIPMENT_MAX_PAGES = 40;
 async function handleShipments(req, env) {
@@ -942,6 +979,7 @@ export default {
       if (pathname === '/api/recent' && req.method === 'GET') return await handleRecent(req, env);
       if (pathname === '/api/inventory' && req.method === 'GET') return await handleInventory(req, env);
       if (pathname === '/api/lost-sales' && req.method === 'GET') return await handleLostSales(req, env);
+      if (pathname === '/api/comp-file' && ['GET', 'POST'].includes(req.method)) return await handleCompFile(req, env);
       if (pathname === '/api/coupons' && req.method === 'GET') return await handleCoupons(req, env);
       if (pathname === '/api/shipments' && req.method === 'GET') return await handleShipments(req, env);
       if (pathname === '/api/customers' && req.method === 'GET') return await handleCustomers(req, env);

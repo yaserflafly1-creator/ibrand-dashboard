@@ -22,7 +22,9 @@ export async function ensureSchema(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS idx_attr_day ON order_attr (merchant, day)'),
     // الطلبات الملغية وسبب إلغائها (من ملاحظة سجل الطلب): reason فارغ = لم يُقرأ السجل بعد
     db.prepare('CREATE TABLE IF NOT EXISTS cancel_order (merchant TEXT NOT NULL, id TEXT NOT NULL, day TEXT NOT NULL, reason TEXT, note TEXT, PRIMARY KEY (merchant, id))'),
-    db.prepare('CREATE INDEX IF NOT EXISTS idx_cancel_day ON cancel_order (merchant, day)')
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_cancel_day ON cancel_order (merchant, day)'),
+    // ملف مقارنة المنافسين المستورد (لقطة بتاريخ الملف): صنف لكل باركود، وأسعار المنافسين مصفوفة بترتيب قائمة المنافسين في meta comp_file
+    db.prepare('CREATE TABLE IF NOT EXISTS comp_file (merchant TEXT NOT NULL, barcode TEXT NOT NULL, code TEXT NOT NULL DEFAULT \'\', name TEXT NOT NULL, name_en TEXT NOT NULL DEFAULT \'\', brand TEXT NOT NULL DEFAULT \'\', cat TEXT NOT NULL DEFAULT \'\', our REAL, prices TEXT NOT NULL, PRIMARY KEY (merchant, barcode))')
   ]);
   // عمود الخاضع للضريبة أُضيف لاحقاً: ALTER يفشل بهدوء إن كان موجوداً
   try { await db.prepare('ALTER TABLE catalog ADD COLUMN taxable INTEGER NOT NULL DEFAULT 1').run(); } catch (e) { /* موجود */ }
@@ -197,3 +199,11 @@ export async function cancelReasonStats(db, m, from, to) {
   const notes = (await db.prepare("SELECT note, COUNT(*) AS n FROM cancel_order WHERE merchant = ? AND day BETWEEN ? AND ? AND reason = 'أخرى' AND note <> '' GROUP BY note ORDER BY n DESC LIMIT 15").bind(m, from, to).all()).results;
   return { rows: results.map((r) => ({ reason: r.reason, n: r.n })), notes };
 }
+
+/* ملف مقارنة المنافسين */
+export const clearCompFile = (db, m) => db.prepare('DELETE FROM comp_file WHERE merchant = ?').bind(m).run();
+export const insertCompFile = (db, m, rows) => multiInsert(db, 'INSERT INTO comp_file (merchant, barcode, code, name, name_en, brand, cat, our, prices)',
+  'ON CONFLICT(merchant, barcode) DO UPDATE SET code = excluded.code, name = excluded.name, name_en = excluded.name_en, brand = excluded.brand, cat = excluded.cat, our = excluded.our, prices = excluded.prices',
+  rows.map((r) => [m, r.barcode, r.code, r.name, r.nameEn, r.brand, r.cat, r.our, JSON.stringify(r.prices)]), 9);
+export const readCompFile = async (db, m) => (await db.prepare('SELECT barcode, code, name, name_en, brand, cat, our, prices FROM comp_file WHERE merchant = ?').bind(m).all()).results
+  .map((r) => ({ barcode: r.barcode, code: r.code, name: r.name, nameEn: r.name_en, brand: r.brand, cat: r.cat, our: r.our, prices: JSON.parse(r.prices || '[]') }));

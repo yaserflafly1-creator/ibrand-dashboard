@@ -425,6 +425,21 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   </section>
 
 
+  <section data-tab="comp" class="card panel sec" id="cfPanel">
+    <div class="panel-h"><div><h2>المقارنة الشاملة (من ملف المنافسين)</h2><p id="cfSub">مقارنة بالباركود مع كل المنافسين من ملف تستورده</p></div>
+      <div id="cfImportBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="cfFile" type="file" accept=".xlsx,.xls,.csv" hidden><button class="btn" id="cfPick" type="button" title="ملف Excel أو CSV فيه عمود الباركود وسعرنا وأعمدة «سعر المنافس»">استيراد ملف المقارنة</button><span id="cfState" class="period-note" style="margin:0"></span></div></div>
+    <div class="mini-kpis" id="cfKpis" style="grid-template-columns:repeat(4,1fr)"></div>
+    <div class="tbl-wrap" style="margin-bottom:14px"><table><thead><tr><th>المنافس</th><th>أصناف مشتركة</th><th>أنت أرخص</th><th>أنت أغلى</th><th class="mh">نفس السعر تقريباً</th><th class="mh">وسيط الفرق</th></tr></thead><tbody id="cfSummary"></tbody></table></div>
+    <div class="buy-tools">
+      <div class="seg" id="cfMode" role="group" aria-label="التصفية"><button type="button" data-m="" class="on">الكل</button><button type="button" data-m="exp">أنت أغلى</button><button type="button" data-m="chp">أنت أرخص</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="cfComp" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="">مقارنة بأرخص منافس</option></select><select id="cfSort" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit"><option value="sales">ترتيب: الأكثر مبيعاً عندنا</option><option value="diff">ترتيب: الأغلى منهم أولاً</option><option value="cheap">ترتيب: الأرخص أولاً</option><option value="name">ترتيب: الاسم</option></select><input id="cfSearch" type="search" placeholder="ابحث بالاسم أو الماركة أو الباركود…" autocomplete="off" style="padding:8px 12px;border:1px solid var(--border);border-radius:12px;font:inherit;min-width:200px"><button class="btn" id="cfXls" type="button">تنزيل Excel</button></div>
+    </div>
+    <div id="cfCount" class="period-note" style="margin:0 0 6px"></div>
+    <div class="tbl-wrap"><table><thead><tr><th>الصنف</th><th class="mh">الباركود</th><th>سعرنا</th><th id="cfRefH">أرخص منافس</th><th>الفرق</th><th class="mh">مبيعاتنا 30 يوماً</th></tr></thead><tbody id="cfRows"></tbody></table></div>
+    <div style="text-align:center;margin-top:10px"><button class="btn" id="cfMore" type="button" hidden>عرض المزيد</button></div>
+    <p class="period-note" id="cfNote" style="margin:10px 0 0"></p>
+  </section>
+
   <section data-tab="comp" class="card panel sec" id="compPanel">
     <div class="panel-h"><div><h2>تحليل المنافسين</h2><p id="compSub">أسعارنا (شاملة الضريبة) مقابل أسعار المنافسين · يُفحص كل رابط مرة يومياً · بيانات سرية: داخل سلة فقط</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="compRecheck" type="button" title="يعيد فحص أسعار كل المنافسين الآن، ويجلب أسعارنا الجديدة من سلة">تحديث الأسعار الآن</button><button class="btn" id="compClean" type="button" title="يستبعد المطابقات غير المتحقق منها التي تخص منتجاً آخر عندنا (مثل نان ≠ نان ديو)">فحص التعارضات</button><button class="btn" id="compXls" type="button" title="يُنزّل الصفوف المعروضة حالياً (بحسب الفلاتر) كملف يفتح في إكسل">تنزيل Excel</button><button class="btn" id="compRefresh" type="button">تحديث</button></div></div>
     <div class="mini-kpis" id="compKpis" style="grid-template-columns:repeat(4,1fr)"></div>
@@ -1136,6 +1151,97 @@ document.addEventListener('click', async e => {
   finally{ btn.disabled = false; btn.textContent = old; }
 });
 
+/* ============ المقارنة الشاملة من ملف المنافسين ============ */
+let CF = null, cfRows = [], cfPage = 1, cfMode = '', cfSeq = 0;
+const cfQuery = (page, size=100) => `/api/comp-file?comp=${encodeURIComponent($('#cfComp').value)}&mode=${cfMode}&sort=${$('#cfSort').value}&q=${encodeURIComponent(($('#cfSearch').value||'').trim())}&page=${page}&size=${size}`;
+function demoCF(){ const comps = ['Nahdi','Whites','United Pharmacy','Care Outlet'];
+  const rows = [['بيبي جوي مقاس (5) صندوق جامبو 80 حفاضة','Baby Joy',99.95,[94.5,null,96,92],204],['سيتافيل كريم مرطب 250 جم','Cetaphil',104.95,[93.5,100.43,71.88,39.1],12],['نيفيا افتر شيف بلسم 100 مل','Nivea',22.95,[31.34,36.65,36.01,null],5],['بارودونتكس غسول للفم 300 مل','Parodontax',35.95,[32.24,28.87,26.68,34],3]]
+    .map(([name,brand,our,prices,sold30],i) => { const v = prices.map((p,j) => [p,comps[j]]).filter(x => x[0]); const m = v.sort((a,b) => a[0]-b[0])[0]; return {barcode:'62810'+i, name, brand, our, prices, minPrice:m[0], cheapest:m[1], diffPct:Math.round((our/m[0]-1)*1000)/10, sold30}; });
+  return {meta:{date:'2026-12-16', file:'iBrand_vs_Competitors.xlsx', count:4}, competitors:comps, total:rows.length, page:1, size:100, rows,
+    overall:{products:4, withComp:4, weCheapest:1, wePricier:3, pricierSelling:3}, summary:comps.map((c,i) => ({competitor:c, shared:3, cheaper:i%2?2:1, pricier:i%2?1:2, same:0, medianDiff:i%2?-4.5:3.2}))}; }
+async function loadCF(append){
+  const seq = ++cfSeq;
+  let d;
+  try{ d = LIVE ? await api(cfQuery(append ? cfPage+1 : 1), {cache:'no-store'}) : demoCF(); }catch(e){ d = null; }
+  if(seq !== cfSeq) return;
+  if(append && d && !d.empty){ cfPage = d.page; cfRows = cfRows.concat(d.rows); } else { cfPage = 1; cfRows = d && d.rows || []; }
+  CF = d; renderCF();
+}
+function renderCF(){
+  if(!$('#cfPanel')) return;
+  $('#cfImportBox').hidden = SHARE;
+  const D = CF;
+  if(!D || D.empty){
+    ['#cfKpis','#cfSummary'].forEach(i => { $(i).innerHTML = ''; });
+    $('#cfRows').innerHTML = `<tr><td colspan="6" class="empty">${D && D.empty ? (SHARE ? 'لم يُستورد ملف مقارنة بعد' : 'لم يُستورد ملف بعد: اضغط «استيراد ملف المقارنة» واختر ملف Excel أو CSV') : 'تعذّر التحميل'}</td></tr>`;
+    $('#cfMore').hidden = true; $('#cfCount').textContent = ''; return;
+  }
+  $('#cfSub').textContent = `ملف: ${D.meta.file || '—'} · بتاريخ ${D.meta.date || '—'} · ${fmt(D.meta.count)} صنفاً · أسعار المنافسين من الملف (لقطة)، ومبيعاتنا من اللوحة`;
+  const O = D.overall;
+  $('#cfKpis').innerHTML = [[fmt(O.withComp), 'صنف له سعر عند منافس'], [fmt(O.weCheapest), 'نحن الأرخص أو مثل الأرخص'], [fmt(O.wePricier), 'نحن أغلى من أرخص منافس'], [fmt(O.pricierSelling), 'أغلى ويبيع عندنا (أولوية التسعير)']]
+    .map(([v,l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('#cfSummary').innerHTML = D.summary.map(x => `<tr><td><b>${esc(x.competitor)}</b></td><td>${fmt(x.shared)}</td><td style="color:#16a34a;font-weight:700">${fmt(x.cheaper)}</td><td style="color:#dc2626;font-weight:700">${fmt(x.pricier)}</td><td class="mh">${fmt(x.same)}</td><td class="mh">${x.medianDiff>0?'+':''}${x.medianDiff}%</td></tr>`).join('');
+  const sel = $('#cfComp'), cur = sel.value;
+  if(sel.options.length !== D.competitors.length + 1){ sel.innerHTML = '<option value="">مقارنة بأرخص منافس</option>' + D.competitors.map(c => `<option>${esc(c)}</option>`).join(''); sel.value = cur; }
+  const ci = D.competitors.indexOf(sel.value);
+  $('#cfRefH').textContent = ci >= 0 ? 'سعر ' + sel.value : 'أرخص منافس';
+  $('#cfCount').textContent = `المعروض ${fmt(cfRows.length)} من ${fmt(D.total)}`;
+  $('#cfRows').innerHTML = cfRows.length ? cfRows.map(x => { const ref = ci >= 0 ? x.prices[ci] : x.minPrice, d = x.diffPct;
+    return `<tr><td dir="auto">${esc(x.name)}${x.brand ? `<br><small style="color:var(--muted)">${esc(x.brand)}</small>` : ''}</td><td class="mh">${esc(x.barcode)}</td><td>${x.our==null?'—':money(x.our)}</td><td>${ref==null?'—':money(ref)}${ci<0 && x.cheapest ? `<br><small style="color:var(--muted)">${esc(x.cheapest)}</small>` : ''}</td><td>${d==null?'—':`<b style="color:${d>2?'#dc2626':d<-2?'#16a34a':'inherit'}">${d>0?'▲ +':d<0?'▼ ':''}${d.toFixed(1)}%</b>`}</td><td class="mh">${x.sold30 ? fmt(x.sold30) : '—'}</td></tr>`; }).join('') : '<tr><td colspan="6" class="empty">لا توجد نتائج بهذه الفلاتر</td></tr>';
+  $('#cfMore').hidden = cfRows.length >= D.total;
+  $('#cfNote').textContent = 'الفرق = سعرنا مقارنةً بسعر المنافس المختار أو بأرخص منافس (موجب = نحن أغلى). «نفس السعر تقريباً» = فرق 2% أو أقل. لتحديث الأرقام استورد ملفاً أحدث، فيستبدل القديم.';
+}
+const cfReload = () => loadCF(false);
+document.querySelectorAll('#cfMode button').forEach(b => b.addEventListener('click', () => { cfMode = b.dataset.m; document.querySelectorAll('#cfMode button').forEach(x => x.classList.toggle('on', x===b)); cfReload(); }));
+['#cfComp','#cfSort'].forEach(i => $(i).addEventListener('change', cfReload));
+let cfT = 0; $('#cfSearch').addEventListener('input', () => { clearTimeout(cfT); cfT = setTimeout(cfReload, 350); });
+$('#cfMore').addEventListener('click', () => loadCF(true));
+$('#cfPick').addEventListener('click', () => { if(!LIVE){ toast('الاستيراد متاح داخل سلة فقط'); return; } $('#cfFile').click(); });
+const loadXlsxLib = () => window.XLSX ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('xlsx')); document.head.appendChild(sc); });
+// يجد ورقة المقارنة وأعمدتها: الباركود، الكود، الاسم عربي/إنجليزي، الماركة، التصنيف، سعرنا، وأعمدة «سعر <منافس>»
+function cfParse(wb){
+  for(const sn of wb.SheetNames){
+    const A = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:''});
+    for(let h = 0; h < Math.min(10, A.length); h++){
+      const H = (A[h]||[]).map(x => String(x||'').trim()), idx = f => H.findIndex(f);
+      const bc = idx(x => /الباركود|barcode|gtin/i.test(x)); if(bc < 0) continue;
+      const our = idx(x => /سعر\s*(آي|اي)\s*براند|سعرنا|ibrand/i.test(x) && !/الملف/.test(x)); if(our < 0) continue;
+      const comps = H.map((x,i) => [x,i]).filter(([x,i]) => i !== our && /^سعر\s+/.test(x) && !/آي براند|اي براند|سعرنا/.test(x)).map(([x,i]) => [x.replace(/^سعر\s+/,'').trim(), i]);
+      if(!comps.length) continue;
+      const col = re => idx(x => re.test(x)), code = idx(x => /كود|code/i.test(x) && !/باركود|barcode/i.test(x)), ar = col(/الاسم\s*\(?AR|عربي/i), en = col(/الاسم\s*\(?EN|إنجليزي|english/i), br = col(/الماركة|brand/i), cat = col(/التصنيف|category/i);
+      const rows = A.slice(h+1).filter(r => String(r[bc]||'').replace(/\D/g,'').length >= 6).map(r => [r[bc], code>=0?r[code]:'', ar>=0?r[ar]:'', en>=0?r[en]:'', br>=0?r[br]:'', cat>=0?r[cat]:'', r[our], ...comps.map(([,i]) => r[i])]);
+      return {sheet:sn, competitors:comps.map(c => c[0]), rows};
+    }
+  }
+  return null;
+}
+$('#cfFile').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+  const st = $('#cfState'), btn = $('#cfPick'); btn.disabled = true;
+  try{
+    st.textContent = 'جارٍ قراءة الملف…'; await loadXlsxLib();
+    const wb = XLSX.read(await f.arrayBuffer(), {type:'array', dense:true});
+    const P = cfParse(wb);
+    if(!P || !P.rows.length){ st.textContent = 'لم أجد ورقة فيها عمود الباركود وسعرنا وأعمدة «سعر المنافس»'; return; }
+    const date = (f.name.match(/\d{4}-\d{2}-\d{2}|\d{8}/)||[''])[0] || new Date().toISOString().slice(0,10);
+    for(let i = 0; i < P.rows.length; i += 400){
+      st.textContent = `جارٍ الرفع… ${fmt(Math.min(i+400, P.rows.length))} / ${fmt(P.rows.length)}`;
+      await api('/api/comp-file', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(i ? {rows:P.rows.slice(i, i+400)} : {reset:true, date, file:f.name, competitors:P.competitors, rows:P.rows.slice(0, 400)})});
+    }
+    st.textContent = `تم: ${fmt(P.rows.length)} صنفاً · ${P.competitors.length} منافسين (ورقة «${P.sheet}»)`; loadCF(false);
+  }catch(err){ st.textContent = 'تعذّر الاستيراد: ' + (err.message || err); }
+  finally{ btn.disabled = false; }
+});
+$('#cfXls').addEventListener('click', async () => {
+  if(!CF || CF.empty) return;
+  let rows = cfRows; try{ if(LIVE && CF.total > cfRows.length){ rows = []; for(let p = 1; rows.length < CF.total && p <= 40; p++){ const d = await api(cfQuery(p, 500)); rows = rows.concat(d.rows); if(!d.rows.length) break; } } }catch(e){}
+  const cell = v => { let t = String(v ?? ''); if(/^[=+@\t\r]/.test(t) || /^-(?![\d.]+$)/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = ['الصنف','الماركة','الباركود','سعرنا', ...CF.competitors.map(c => 'سعر '+c), 'أرخص منافس','أقل سعر','الفرق %','مبيعاتنا 30 يوماً'];
+  const body = rows.map(x => [x.name, x.brand, x.barcode, x.our, ...x.prices.map(p => p ?? ''), x.cheapest, x.minPrice, x.diffPct, x.sold30]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...body].map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = `competitors-file-compare-${new Date().toISOString().slice(0,10)}.csv`; document.body.appendChild(a); a.click(); a.remove();
+});
+
 /* ============ المبيعات الضائعة بسبب النفاد ============ */
 let LOST = null, lostMode = 'out';
 function demoLost(){ return {inventoryReady:true, outCount:3, lostPerDay:1240, lostSoFar:21800, soonCount:2,
@@ -1441,7 +1547,7 @@ function setTab(t, keep){
   document.body.dataset.tab = t;
   document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.t===t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if(!keep){ try{ localStorage.setItem('tab', t); }catch(e){} history.replaceState(null, '', location.search + '#' + t); }
-  if(t==='comp') setTimeout(() => { loadComp(); jobCheck(); }, 0);
+  if(t==='comp') setTimeout(() => { loadComp(); jobCheck(); if(!CF) loadCF(false); }, 0);
   if(t==='buy') setTimeout(() => loadBuy(true), 0);   // كل فتح للتبويب يجلب من الخادم (الخادم يحتفظ بالرد دقيقة فقط)
   if(t==='ai') setTimeout(() => loadAi(true), 0);
   if(t==='care') setTimeout(() => { const v = state.view; if(v) loadCare(v.from, v.to); }, 0);
