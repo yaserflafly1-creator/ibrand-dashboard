@@ -39,6 +39,12 @@ test('applyCatalog prices lines by product name (sale price wins)', () => {
   assert.equal(orders[0].lines[0].price, 45);
   assert.equal(orders[0].lines[0].img, 't.png');
   assert.equal(orders[0].lines[1].price, 100 / 3);
+  // تخفيض منتهٍ (sale_end قبل اليوم) أو لم يبدأ يُتجاهل؛ الساري يُعتمد (حالة رونالاك: 82.57 وتخفيض 66.49 انتهى 2026-09-14)
+  const now = Date.parse('2026-12-17T09:00:00Z');
+  assert.equal(buildPriceMap([{ name: 'r', price: { amount: 82.57 }, sale_price: { amount: 66.49 }, sale_end: '2026-09-14' }], now).get('r').price, 82.57);
+  assert.equal(buildPriceMap([{ name: 'r', price: { amount: 82.57 }, sale_price: { amount: 66.49 }, sale_end: '2026-12-17' }], now).get('r').price, 66.49);
+  assert.equal(buildPriceMap([{ name: 'r', price: { amount: 82.57 }, sale_price: { amount: 66.49 }, sale_start: '2026-12-20' }], now).get('r').price, 82.57);
+  assert.equal(buildPriceMap([{ name: 'r', price: { amount: 82.57 }, sale_price: { amount: 66.49 }, sale_end: '' }], now).get('r').price, 66.49);
 });
 test('normalizeInventoryItem follows Product Quantities shape', () => {
   const i = normalizeInventoryItem({ id: 1730800454, name: 'SSD', image: 'a.jpg', sku_id: 442024243, sku: 'sam-ssd-128g', quantity: 127, sold_quantity: 340, price: '150.00', unlimited_quantity: false, variant: '128G - black' });

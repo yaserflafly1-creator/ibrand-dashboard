@@ -57,11 +57,21 @@ export function normalizeOrder(o) {
 }
 
 // Products List (format=light): name, price.amount, sale_price.amount, thumbnail
-export function buildPriceMap(products) {
-  const map = new Map();
+// سعر التخفيض لا يُعتمد إلا إذا كان سارياً اليوم: سلة تُبقي sale_price بعد انتهاء sale_end (مثلاً تخفيض انتهى قبل أشهر)
+const riyadhToday = (now) => new Date(now + 3 * 3600e3).toISOString().slice(0, 10);
+export function activeSale(p, today) {
+  const sale = Number(p?.sale_price?.amount) || 0, base = Number(p?.price?.amount) || 0;
+  if (!(sale > 0) || (base > 0 && sale >= base)) return 0;
+  const end = String(p.sale_end || '').slice(0, 10), start = String(p.sale_start || '').slice(0, 10);
+  if (end && end < today) return 0;
+  if (start && start > today) return 0;
+  return sale;
+}
+export function buildPriceMap(products, now = Date.now()) {
+  const map = new Map(), today = riyadhToday(now);
   for (const p of products || []) {
     if (!p?.name) continue;
-    const sale = Number(p.sale_price?.amount) || 0;
+    const sale = activeSale(p, today);
     const price = sale > 0 ? sale : Number(p.price?.amount) || 0;
     if (price > 0) map.set(String(p.name).trim().toLowerCase(), { price, img: p.thumbnail || p.image?.url || '', cat: String(p.category?.name || p.categories?.[0]?.name || '').trim(), taxable: p.is_taxable !== false });
   }
