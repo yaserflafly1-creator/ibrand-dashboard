@@ -684,10 +684,12 @@ async function handleCompFile(req, env) {
     // «سعرنا» مباشرة من كتالوج سلة (يتحدث كل ساعتين) بالاسم، ثم بكود المنتج؛ وإلا سعر الملف
     const vat = 1 + (Number(env.VAT_RATE) || 15) / 100, live = new Map();
     for (const r of await catalogBlob(env.TOKENS, env.DB, ctx.merchant)) live.set(normText(r.name), r.taxable !== 0 ? Math.round(r.price * vat * 100) / 100 : r.price);
-    let byId = new Map();
-    try { for (const [k, v] of await productCodes(env, ctx.merchant)) if (v.id && live.has(k)) byId.set(String(v.id), live.get(k)); } catch (e) { /* الكود اختياري */ }
-    const rows = (await readCompFile(env.DB, ctx.merchant)).map((r) => { const p = live.get(normText(r.name)) ?? byId.get(String(r.code)); return { ...r, fileOur: r.our, our: p ?? r.our, live: p != null }; });
-    c = { at: meta.at, exp: Date.now() + 600e3, rows, sales };
+    // الربط بالكود/الباركود من ذاكرة KV فقط (لا ننتظر جلب كل منتجات سلة داخل الطلب؛ تملؤها مهمة الخمس دقائق)
+    const byId = new Map(), bySku = new Map(), digits = (x) => String(x || '').replace(/\D/g, '').replace(/^0+/, '');
+    const cached = await env.TOKENS.get(`codes2:${ctx.merchant}`);
+    if (cached) { try { for (const [k, sku, id] of JSON.parse(cached)) if (live.has(k)) { if (id) byId.set(String(id), live.get(k)); const b = digits(sku); if (b.length >= 6) bySku.set(b, live.get(k)); } } catch (e) { /* اختياري */ } }
+    const rows = (await readCompFile(env.DB, ctx.merchant)).map((r) => { const p = live.get(normText(r.name)) ?? bySku.get(digits(r.barcode)) ?? byId.get(String(r.code)); return { ...r, fileOur: r.our, our: p ?? r.our, live: p != null }; });
+    c = { at: meta.at, exp: Date.now() + (cached ? 600e3 : 60e3), rows, sales };   // بدون الأكواد: نعيد المحاولة بعد دقيقة
     if (compFileCache.size > 20) compFileCache.clear();
     compFileCache.set(ctx.merchant, c);
   }
@@ -945,6 +947,9 @@ export async function compCron(env, now = Date.now()) {
     await pool(due, 8, (d) => checkComp(env, merchant, d.id, now));
     n += due.length;
     try { await compWeekly(env, merchant, now); } catch (e) { /* لا نُفشل فحص الأسعار */ }
+    try {   // أكواد منتجات سلة لربط «سعرنا» في المقارنة الشاملة (تُجلب هنا لا داخل طلب الصفحة)
+      if (!(await env.TOKENS.get(`codes2:${merchant}`)) && await getMeta(env.DB, merchant, 'comp_file', null)) await productCodes(env, merchant);
+    } catch (e) { /* ثانوي */ }
     try {   // أسباب الإلغاء: مسح الأيام القديمة + قراءة سجلات الطلبات الملغية (دفعة صغيرة كل 5 دقائق)
       const tokens = await loadTokens(env, merchant);
       if (tokens) await cancelWork(env, merchant, makeClient(env, merchant, tokens), { getMeta, setMeta, upsertCanceled, pendingCancel, saveCancelReasons, normalizeOrder, riyadhDay, addDays }, now);

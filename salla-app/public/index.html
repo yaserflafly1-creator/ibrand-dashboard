@@ -722,7 +722,7 @@ body[data-tab="comp"] [data-tab]:not([data-tab="comp"]){display:none!important}
   <dialog id="shareDlg"><div class="dlg" id="shareDlgBody"></div></dialog>
   <dialog id="orderDlg"><div class="dlg" id="orderDlgBody"></div></dialog>
 
-  <footer>داخل سلة تُعرض بيانات متجرك الحقيقية وتُحدَّث تلقائياً؛ وخارجها (أو بـ ?demo) تُعرض بيانات تجريبية · الإصدار 2026-12-17 (هيكلة مبسطة: 6 أقسام وما يحتاج انتباهكم)</footer>
+  <footer>داخل سلة تُعرض بيانات متجرك الحقيقية وتُحدَّث تلقائياً؛ وخارجها (أو بـ ?demo) تُعرض بيانات تجريبية · الإصدار 2026-12-17b (المقارنة الشاملة تُحمَّل فوراً)</footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -1181,6 +1181,7 @@ function demoCF(){ const comps = ['Nahdi','Whites','United Pharmacy','Care Outle
 async function loadCF(append){
   const seq = ++cfSeq;
   let d;
+  if(!append && !CF && $('#cfRows')) $('#cfRows').innerHTML = '<tr><td colspan="6" class="empty">جارٍ تحميل المقارنة…</td></tr>';
   try{ d = LIVE ? await api(cfQuery(append ? cfPage+1 : 1), {cache:'no-store'}) : demoCF(); }catch(e){ d = null; }
   if(seq !== cfSeq) return;
   if(append && d && !d.empty){ cfPage = d.page; cfRows = cfRows.concat(d.rows); } else { cfPage = 1; cfRows = d && d.rows || []; }
